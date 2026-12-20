@@ -7,7 +7,7 @@
     "longitude": -84.03558671500066,
     "timezone": "America/Detroit"
   },
-  "updated_at_utc": "2026-12-20T17:20:00Z",
+  "updated_at_utc": "2026-12-20T17:45:00Z",
   "datasets": {
     "office": {
       "path": "data/office/history.csv.gz",
@@ -15,6 +15,12 @@
       "timestamp_column": "timestamp_utc",
       "temperature_column": "logger_temperature_F",
       "temperature_unit": "degF",
+      "ambient_temperature_column": "ambient_temperature_F",
+      "ambient_temperature_unit": "degF",
+      "ambient_source": "CPG WeatherExport: Ambient Temperature, interpolated to Elitech timestamps",
+      "solar_column": "solar_intensity_W_m2",
+      "solar_unit": "W/m2",
+      "solar_source": "NOAA HRRR DSWRF",
       "record_count": 31108,
       "coverage_start_utc": "2026-11-23T12:33:39Z",
       "coverage_end_utc": "2026-12-18T19:52:17Z"
