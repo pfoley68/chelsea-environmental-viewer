@@ -8,17 +8,17 @@ After GitHub Pages is enabled for this repository, the app is served from https:
 
 ## Viewer
 
-The hosted viewer is based on the proven V2.0.3 weekly viewer. It retains weekly navigation, synchronized cursor readouts, selectable channels, office-hour shading, right-click drag zoom, horizontal pan, and independently resizable graph panels. The viewer is loaded from a compressed application bundle at app/viewer.html.gz and retrieves data using data/manifest.json.
+The hosted viewer is based on the proven V2.0.3 weekly viewer. It retains weekly navigation, synchronized cursor readouts, selectable channels, office-hour shading, right-click drag zoom, horizontal pan, and independently resizable graph panels. The root page loads the compressed application bundle at app/viewer.html.gz; the viewer retrieves its datasets through data/manifest.json.
 
 ## Data sources and handling
 
 - **Office temperature:** Elitech RC-5+ exports. Multiple exports are combined, sorted, and deduplicated by timestamp.
-- **Ambient temperature:** the CPG WeatherExport field Ambient Temperature is the station ambient source. It is aligned to the office logger timestamps by interpolation between adjacent CPG observations. NOAA airport-temperature retrieval is not used.
-- **Solar intensity:** NOAA HRRR DSWRF downward shortwave radiation. The historical seed is taken from the existing processed HRRR dataset. The scheduled updater retrieves only missing recent hours; it does not repeat the historical backfill.
+- **Ambient temperature:** the CPG WeatherExport field Ambient Temperature is the station ambient source. It is aligned to office logger timestamps by interpolation between adjacent CPG observations. NOAA airport-temperature retrieval is not used.
+- **Solar intensity:** NOAA HRRR DSWRF downward shortwave radiation. The initial historical series is preserved from the existing processed HRRR output at its original logger-timestamp cadence. The scheduled updater requests only missing recent hours; it does not repeat the historical backfill.
 - **Time:** data is stored in UTC. Naive source timestamps are interpreted in America/Detroit. The browser displays its local time; use America/Detroit on the viewing device for Chelsea local time.
 - **Retention:** complete history is retained. New records are appended and duplicates reconciled; no rolling deletion is configured.
 
-The repository is public. The viewer and all published environmental data are publicly downloadable.
+The repository is public. The viewer, full published histories, and archived original CSV exports are publicly downloadable.
 
 ## Repository layout
 
@@ -30,7 +30,7 @@ data/
   office/history.csv.gz
   cpg/history.csv.gz
   solar/history.csv.gz
-  raw/                  # immutable source export snapshots
+  raw/                  # immutable compressed source export snapshots
 scripts/
   ingest_data.py        # local Windows ingestion utility
   update_solar.py       # incremental HRRR solar updater
@@ -38,17 +38,24 @@ scripts/
   update-solar.yml
 requirements-ingest.txt
 requirements-solar.txt
+reference/
+  chelsea_weekly_viewer_V2.0.3.html
 ```
 
-The .csv.gz datasets are gzip-compressed CSVs. The browser decompresses them using the standard DecompressionStream API.
+The canonical datasets are gzip-compressed CSVs. The browser decompresses them using the standard DecompressionStream API.
 
-## Initial data setup
+## Initial data coverage
 
-The initial canonical histories are provided as a separate data bundle. Extract its data/ folder into the repository root before enabling GitHub Pages. Then commit and push the data folder. The initial seed contains 31,108 Elitech office records (November 23–December 18, 2026), 7,995 CPG weather records (November 22–December 20, 2026), and 609 hourly/end-point samples from the existing processed HRRR solar history. The initial seed does not redownload HRRR history.
+The repository includes the initial source exports and canonical histories:
+- **Elitech office:** 31,108 records, November 23–December 18, 2026.
+- **CPG weather station:** 7,995 records, November 22–December 20, 2026.
+- **HRRR solar:** 31,108 records at the original processed cadence, aligned with the office logger timeline, November 23–December 18, 2026.
+
+The initial solar values are carried forward from the existing processed history. No historical HRRR download is triggered during deployment.
 
 ## GitHub Pages setup
 
-Open **Settings → Pages**. Choose **Deploy from a branch**, select main and /(root), then save. Once the initial data bundle has been committed, the app is available at the Live site URL above.
+Open **Settings → Pages**. Choose **Deploy from a branch**, select main and /(root), then save. Once GitHub finishes publishing, the app will be available at the Live site URL above.
 
 ## Local CSV ingestion (Windows)
 
@@ -59,7 +66,7 @@ Open **Settings → Pages**. Choose **Deploy from a branch**, select main and /(
    py -m pip install -r requirements-ingest.txt
    ```
 
-3. Export the Elitech CSV files and CPG WeatherExport CSV.
+3. Export the Elitech CSV files and the CPG WeatherExport CSV.
 4. Run the utility from the cloned repository folder:
 
    ```powershell
@@ -68,7 +75,7 @@ Open **Settings → Pages**. Choose **Deploy from a branch**, select main and /(
 
    The --push option commits and pushes validated changes to main using your local Git authentication. Omit it to update the local data without publishing.
 
-The utility preserves compressed copies of each new input export under data/raw/, appends records to the canonical office and CPG histories, deduplicates by UTC timestamp, and does not modify the solar history.
+The utility preserves compressed copies of new input exports under data/raw/, appends records to the canonical office and CPG histories, deduplicates by UTC timestamp, updates the manifest, and leaves solar history untouched.
 
 ## Solar update
 
@@ -80,4 +87,4 @@ For local/manual execution, install requirements-solar.txt and run:
 py scripts/update_solar.py --max-hours 4
 ```
 
-HRRR solar is model-derived shortwave radiation, not a direct pyranometer observation. Initial history is derived from the already-processed HRRR data; new scheduled samples are hourly.
+HRRR solar is model-derived shortwave radiation, not a direct pyranometer observation. Initial history is from the already-processed HRRR series; new scheduled samples are hourly.
