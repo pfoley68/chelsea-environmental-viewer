@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "project": "Chelsea Environmental Viewer",
+  "location": {
+    "name": "Chelsea, Michigan",
+    "latitude": 42.2679590328983,
+    "longitude": -84.03558671500066,
+    "timezone": "America/Detroit"
+  },
+  "updated_at_utc": null,
+  "datasets": {
+    "office": {
+      "path": "data/office/history.csv",
+      "timestamp_column": "timestamp_utc",
+      "temperature_column": "office_temperature_F",
+      "temperature_unit": "degF"
+    },
+    "cpg": {
+      "path": "data/cpg/history.csv",
+      "timestamp_column": "timestamp_utc",
+      "ambient_temperature_column": "ambient_temperature_F",
+      "temperature_unit": "degF"
+    },
+    "solar": {
+      "path": "data/solar/history.csv",
+      "timestamp_column": "timestamp_utc",
+      "value_column": "solar_intensity_W_m2",
+      "unit": "W/m2",
+      "source": "NOAA HRRR DSWRF"
+    }
+  }
+}
