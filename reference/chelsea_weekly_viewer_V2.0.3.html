@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chelsea Temperature Study — Weekly Viewer</title>
+<style>
+:root{--bg:#f4f6f8;--panel:#fff;--ink:#17212b;--muted:#667481;--line:#dce3e8;--blue:#1769aa;--orange:#d97706;--green:#16845b;--solar:#e9a23b;--soft:#eaf2f8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",Arial,sans-serif}
+header{padding:22px 28px 16px;background:#142535;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:20px}
+h1{font-size:21px;margin:0 0 3px;font-weight:650}header p{margin:0;color:#c6d2dc;font-size:13px}
+.actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+button,.file-label{border:1px solid #cbd5dc;background:#fff;color:#243442;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover,.file-label:hover{background:#eef4f8}button:disabled{opacity:.4;cursor:not-allowed}
+.file-label{display:inline-flex;align-items:center;gap:7px}input[type=file]{display:none}
+main{max-width:1440px;margin:22px auto;padding:0 20px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 8px #182a3a0a}
+.sidebar{padding:17px}.side-title{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:0 0 13px}
+.month-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-weight:650}.month-head button{padding:3px 9px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.dow{font-size:10px;color:var(--muted);padding:5px 0;font-weight:700}
+.day{border:0;background:transparent;border-radius:7px;padding:8px 0;font-size:12px;position:relative}.day.out{color:#b5bec5}.day.has-data:after{content:"";position:absolute;width:4px;height:4px;border-radius:50%;background:var(--green);bottom:3px;left:calc(50% - 2px)}.day.in-week{background:#dcecf8;color:#124e7b;font-weight:700}.day.selected{background:var(--blue);color:white}.day.selected:after{background:white}
+.legend{display:grid;gap:9px;margin-top:20px;border-top:1px solid var(--line);padding-top:15px}.legend div{display:flex;align-items:center;gap:8px;color:#43515d;font-size:12px}.swatch{width:20px;height:3px;border-radius:2px}.swatch.solar{height:10px;background:#f7d9a4;border-top:2px solid var(--solar)}
+.main-panel{padding:20px 22px 16px;min-width:0}.weekbar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:15px}.weekbar h2{font-size:19px;margin:0}.weekbar .sub{font-size:12px;color:var(--muted);margin-top:2px}.nav{display:flex;gap:7px}.nav button{width:39px;height:37px;font-size:20px;padding:0}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}.metric{background:#f7f9fa;border:1px solid #e8edf0;border-radius:9px;padding:10px 12px}.metric .k{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.metric .v{font-size:20px;font-weight:650;margin-top:3px;font-variant-numeric:tabular-nums}
+.chart-wrap{height:410px;position:relative;border:1px solid #e7edf1;border-radius:10px;padding:8px;background:#fff}canvas{width:100%;height:100%;display:block}
+.axis-note{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:11px;margin:9px 2px 0}
+.status{margin-top:13px;padding:10px 12px;background:#f6f8fa;border-radius:8px;color:#53616d;font-size:12px}
+.empty{display:flex;align-items:center;justify-content:center;min-height:240px;text-align:center;color:var(--muted);padding:25px}
+.empty[hidden]{display:none!important}.empty strong{display:block;color:var(--ink);font-size:16px;margin-bottom:5px}
+footer{max-width:1440px;margin:0 auto;padding:0 20px 24px;color:#71808c;font-size:11px}
+@media(max-width:850px){main{grid-template-columns:1fr}.sidebar{order:2}.metrics{grid-template-columns:repeat(2,1fr)}.chart-wrap{height:340px}header{padding:17px;align-items:flex-start;flex-direction:column}}
+[hidden]{display:none!important}
+
+.chart-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.channel-toggles{display:flex;gap:17px;flex-wrap:wrap}
+.channel-toggles label,.cursor-toggle{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#43515d;cursor:pointer;user-select:none}
+.channel-toggles input,.cursor-toggle input{accent-color:#1769aa;width:15px;height:15px;margin:0}
+.dot{width:17px;height:3px;border-radius:2px;display:inline-block}.dot.logger{background:#1769aa}.dot.ambient{background:#16845b}.dot.solar{height:9px;background:#f3d29a;border:1px solid #d98b19}
+.cursor-toggle{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#f8fafb}
+.chart-with-nav{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;align-items:stretch;gap:7px}
+.plot-nav{align-self:center;width:34px;height:54px;border:1px solid #cbd5dc;border-radius:9px;background:#fff;color:#314454;font-size:29px;line-height:1;padding:0}
+.plot-nav:hover:not(:disabled){background:#eaf2f8;border-color:#9fb6c7}.plot-nav:disabled{opacity:.28;cursor:not-allowed}
+.chart-wrap{height:410px;position:relative;border:1px solid #e7edf1;border-radius:10px;padding:8px;background:#fff;min-width:0;touch-action:pan-y}
+.schedule-panel{margin-top:17px;border:1px solid #e7edf1;border-radius:10px;padding:12px;background:#fff}
+.schedule-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:12px;color:#3c4b57;margin-bottom:8px}.schedule-heading span,.schedule-caption{font-size:11px;color:#71808c}
+.schedule-wrap{height:118px;position:relative}.schedule-wrap canvas{width:100%;height:100%;display:block}
+.schedule-caption{margin-top:5px}
+@media(max-width:850px){.chart-with-nav{grid-template-columns:28px minmax(0,1fr) 28px;gap:4px}.plot-nav{width:28px;height:46px}.chart-wrap{height:340px}.schedule-wrap{height:100px}}
+
+
+.secondary-select{display:flex;align-items:center;gap:7px;font-size:11px;color:#63717d}
+.secondary-select select{border:1px solid #cbd5dc;border-radius:7px;padding:6px 9px;background:white;color:#263744;font:inherit;max-width:240px}
+.zoom-bar{display:flex;align-items:center;gap:12px;margin-top:11px;padding:8px 10px;border:1px solid #e7edf1;border-radius:8px;background:#fafbfc;font-size:11px;color:#5d6b76}
+.zoom-bar input{flex:1;min-width:80px;accent-color:#1769aa;cursor:ew-resize}
+.zoom-bar button{font-size:11px;padding:5px 9px}
+.loaded-files{font-size:10px;color:#81909a;margin-top:8px}
+.chart-wrap.zoom-selecting,.schedule-wrap.zoom-selecting{cursor:crosshair}
+.zoom-selection{position:absolute;top:8px;bottom:8px;background:rgba(215,25,32,.10);border-left:1px solid #d71920;border-right:1px solid #d71920;pointer-events:none;display:none;z-index:3}
+
+
+.secondary-choices{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;max-width:720px}
+.secondary-choices label{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#43515d;white-space:nowrap;cursor:pointer}
+.secondary-choices input{accent-color:#7356a5;width:13px;height:13px;margin:0}
+.zoom-bar{display:flex;align-items:center;gap:12px;margin-top:11px;padding:9px 10px;border:1px solid #e7edf1;border-radius:8px;background:#fafbfc;font-size:11px;color:#5d6b76}
+.week-scroll{position:relative;flex:1;height:18px;min-width:100px;border:1px solid #cbd5dc;border-radius:5px;background:linear-gradient(to right,#edf1f4,#edf1f4);cursor:pointer;overflow:hidden}
+.week-scroll:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(to right,transparent 0,transparent calc(14.2857% - 1px),#d7dfe5 calc(14.2857% - 1px),#d7dfe5 14.2857%);pointer-events:none}
+.week-scroll-thumb{position:absolute;top:0;bottom:0;left:0;width:100%;min-width:8px;background:rgba(23,105,170,.35);border:1px solid #1769aa;border-radius:4px;cursor:grab}
+.week-scroll-thumb:active{cursor:grabbing}
+.week-scroll:focus{outline:2px solid #8bb8d8;outline-offset:2px}
+
+
+/* Match the plot-area insets on both canvases (including left/right axes). */
+.schedule-wrap{box-sizing:border-box;height:170px;padding:8px}
+.schedule-wrap canvas{display:block;width:100%;height:100%}
+.resize-grip{height:14px;margin:1px 0 3px;position:relative;cursor:ns-resize;touch-action:none;user-select:none}
+.resize-grip:after{content:"";position:absolute;left:calc(50% - 27px);top:5px;width:54px;height:4px;border-radius:4px;background:#b9c5cd}
+.resize-grip:hover:after,.resize-grip.dragging:after{background:#1769aa}
+.secondary-grip{margin:0 0 2px}
+@media(max-width:850px){.schedule-wrap{height:150px}}
+
+
+/* v7: resize the complete graph windows, not just the canvas viewport. */
+.graph-window{height:470px;min-height:300px;max-height:1000px;display:flex;flex-direction:column;min-width:0}
+.primary-graph-window .chart-with-nav{flex:1 1 auto;min-height:0;align-items:stretch}
+.primary-graph-window .chart-wrap{height:auto;flex:1 1 auto;min-height:0}
+.primary-graph-window .axis-note{flex:0 0 auto}
+.primary-graph-window .resize-grip{flex:0 0 16px;margin:0}
+.schedule-panel{height:470px;min-height:300px;max-height:1000px;display:flex;flex-direction:column;box-sizing:border-box}
+.schedule-panel .schedule-heading{flex:0 0 auto}
+.schedule-panel .schedule-wrap{height:auto;flex:1 1 auto;min-height:100px;box-sizing:border-box}
+.schedule-panel .schedule-caption{flex:0 0 auto}
+.schedule-panel .resize-grip{flex:0 0 16px;margin:0}
+.resize-grip{height:16px;position:relative;cursor:ns-resize;touch-action:none;user-select:none}
+.resize-grip:after{content:"";position:absolute;left:calc(50% - 28px);top:6px;width:56px;height:4px;border-radius:4px;background:#aebbc5}
+.resize-grip:hover:after,.resize-grip.dragging:after{background:#1769aa}
+@media(max-width:850px){
+ .graph-window,.schedule-panel{height:390px;min-height:280px}
+}
+
+
+/* Consistent checkbox appearance: white when off, blue with a white tick when on. */
+.channel-toggles input[type="checkbox"],
+.cursor-toggle input[type="checkbox"],
+.secondary-choices input[type="checkbox"]{
+ appearance:none;
+ -webkit-appearance:none;
+ box-sizing:border-box;
+ width:15px;height:15px;min-width:15px;
+ margin:0;
+ border:1px solid #9aa8b3;
+ border-radius:3px;
+ background:#fff;
+ background-color:#fff;
+ vertical-align:middle;
+ cursor:pointer;
+}
+.channel-toggles input[type="checkbox"]:checked,
+.cursor-toggle input[type="checkbox"]:checked,
+.secondary-choices input[type="checkbox"]:checked{
+ border-color:#1769aa;
+ background-color:#1769aa;
+ background-image:linear-gradient(45deg,transparent 43%,#fff 43%,#fff 55%,transparent 55%),linear-gradient(-45deg,transparent 40%,#fff 40%,#fff 53%,transparent 53%);
+ background-position:3px 6px,6px 5px;
+ background-size:5px 5px,7px 7px;
+ background-repeat:no-repeat;
+}
+.channel-toggles input[type="checkbox"]:focus-visible,
+.cursor-toggle input[type="checkbox"]:focus-visible,
+.secondary-choices input[type="checkbox"]:focus-visible{
+ outline:2px solid #8bb8d8;outline-offset:2px;
+}
+.channel-toggles input[type="checkbox"]:disabled,
+.cursor-toggle input[type="checkbox"]:disabled,
+.secondary-choices input[type="checkbox"]:disabled{opacity:.45;cursor:not-allowed}
+
+.cursor-timestamp{font-weight:600;color:#34495a;background:#f3f6f8;border:1px solid #dfe6eb;border-radius:5px;padding:3px 8px;white-space:nowrap}
+
+.version-label{font-size:12px;font-weight:700;letter-spacing:.04em;color:#1769aa;vertical-align:middle;margin-left:5px}
+
+.sidebar-channel-groups{margin-top:20px;padding-top:15px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:15px}
+.sidebar-channel-group{display:flex;flex-direction:column;gap:9px;min-width:0}
+.sidebar-channel-group h3{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:#71808c;margin:0 0 2px;font-weight:750}
+.sidebar-channel-group>label,.secondary-choices label{display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.25;color:#43515d;cursor:pointer;user-select:none}
+.secondary-choices{display:flex;flex-direction:column;gap:9px}
+.secondary-sidebar-group{border-top:1px solid #e5e9ed;padding-top:14px}
+.sidebar-channel-groups .dot{flex:0 0 17px}
+.sidebar-channel-groups input[type="checkbox"]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:15px;height:15px;min-width:15px;margin:0;border:1px solid #9aa8b3;border-radius:3px;background:#fff;cursor:pointer}
+.sidebar-channel-groups input[type="checkbox"]:checked{border-color:#1769aa;background-color:#1769aa;background-image:linear-gradient(45deg,transparent 43%,#fff 43%,#fff 55%,transparent 55%),linear-gradient(-45deg,transparent 40%,#fff 40%,#fff 53%,transparent 53%);background-position:3px 6px,6px 5px;background-size:5px 5px,7px 7px;background-repeat:no-repeat}
+.sidebar-channel-groups input[type="checkbox"]:focus-visible{outline:2px solid #8bb8d8;outline-offset:2px}
+
+
+/* Lower graph legend sits above the plotting canvas, never over data. */
+.secondary-graph-legend{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px 16px;min-height:17px;margin:0 0 5px;padding:0 2px 0 56px;box-sizing:border-box}
+.secondary-legend-item{display:inline-flex;align-items:center;gap:6px;font-size:10px;line-height:1.25;color:#43515d;white-space:nowrap}
+.secondary-legend-swatch{display:inline-block;width:14px;height:3px;border-radius:2px;flex:0 0 14px}
+.secondary-choices{align-items:stretch!important;width:100%;margin:0;padding:0}
+.secondary-choices label{width:100%;justify-content:flex-start;box-sizing:border-box;margin:0;padding:0 0 0 0}
+
+
+/* V2.0 Data Manager */
+.data-manager-button{border:1px solid #1769aa!important;background:#1769aa!important;color:#fff!important;cursor:pointer}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(24,35,44,.42);display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-backdrop[hidden]{display:none}
+.data-manager-dialog{width:min(940px,96vw);max-height:90vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.24);padding:20px;color:#26343e}
+.dm-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid #e6ebef;padding-bottom:12px}
+.dm-header h2{font-size:20px;margin:0 0 4px}.dm-header p,.dm-import-row p{margin:0;color:#71808c;font-size:12px}
+.dm-close{border:0;background:#f0f3f5;border-radius:7px;font-size:22px;width:32px;height:32px;cursor:pointer}
+.dm-import-row{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:16px 0}
+.dm-import-row strong{font-size:13px}.dm-import-row p{margin-top:4px;max-width:540px}
+.dm-note{background:#f3f7fa;border:1px solid #e1e9ef;border-radius:8px;padding:10px 12px;font-size:12px;color:#52616c}
+.dm-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.dm-columns section{min-width:0;border:1px solid #e6ebef;border-radius:9px;padding:12px}
+.dm-columns h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#647480;margin:0 0 10px}
+.dm-source-card{border-bottom:1px solid #edf0f2;padding:8px 0}.dm-source-card:last-child{border-bottom:0}
+.dm-source-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.dm-source-top strong{font-size:12px;overflow-wrap:anywhere}
+.dm-source-card small,.dm-channel-row small{display:block;color:#75838e;font-size:10px;margin-top:3px}
+.dm-source-channel{font-size:10px;color:#53636f;margin:5px 0 0 8px}
+.dm-remove{border:1px solid #d7e0e6;background:#fff;border-radius:6px;padding:4px 8px;color:#9b3434;font-size:10px;cursor:pointer}
+.dm-channel-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #edf0f2}
+.dm-channel-row:last-child{border-bottom:0}.dm-channel-row strong{font-size:11px}
+.dm-disabled{flex:0 0 auto;border-radius:12px;padding:3px 7px;background:#f0f2f4;color:#66737c;font-size:10px}
+.dm-empty,.channel-empty{font-size:11px;color:#89959e;margin:4px 0;line-height:1.45}
+.dm-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid #e6ebef}
+#dmStatus{font-size:11px;color:#647480;overflow-wrap:anywhere}.dm-done{border:0;border-radius:7px;background:#1769aa;color:#fff;padding:8px 18px;cursor:pointer}
+.channel-empty{padding:3px 0}
+.secondary-graph-legend{margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important}
+.schedule-wrap{padding-top:0!important}
+@media(max-width:720px){.dm-columns{grid-template-columns:1fr}.dm-import-row{align-items:flex-start;flex-direction:column}.data-manager-dialog{padding:14px}}
+
+
+/* V2.0.1 — stable, vertically stacked channel controls */
+#primaryChannels,#secondaryChoices{
+ display:flex!important;
+ flex-direction:column!important;
+ align-items:stretch!important;
+ justify-content:flex-start!important;
+ gap:8px!important;
+ width:100%;
+ min-width:0;
+}
+#primaryChannels label,#secondaryChoices label{
+ display:flex!important;
+ flex-direction:row!important;
+ flex-wrap:nowrap!important;
+ align-items:center!important;
+ justify-content:flex-start!important;
+ gap:7px!important;
+ width:100%!important;
+ min-width:0;
+ margin:0!important;
+ padding:0!important;
+ font-size:11px!important;
+ font-weight:400!important;
+ letter-spacing:normal!important;
+ line-height:1.3!important;
+ color:#43515d!important;
+ text-align:left!important;
+ white-space:normal!important;
+ box-sizing:border-box;
+}
+#primaryChannels label input[type="checkbox"],#secondaryChoices label input[type="checkbox"]{
+ flex:0 0 15px!important;
+ width:15px!important;
+ min-width:15px!important;
+ height:15px!important;
+ margin:0!important;
+}
+#primaryChannels label .dot,#secondaryChoices label .dot{
+ flex:0 0 14px!important;
+ width:14px!important;
+ min-width:14px!important;
+}
+.channel-instruction{
+ margin:0 0 2px!important;
+ color:#7b8790!important;
+ font-size:10px!important;
+ font-weight:400!important;
+ line-height:1.35!important;
+ letter-spacing:normal!important;
+}
+
+</style>
+</head>
+<body>
+<header>
+ <div><h1>Chelsea Temperature Study <span class="version-label">V2.0.3</span></h1><p>Multi-source weekly engineering data viewer</p></div>
+ <div class="actions">
+  <button class="file-label data-manager-button" id="openDataManager">Data Manager · Import / manage data</button>
+ </div>
+</header>
+<main>
+ <aside class="panel sidebar">
+  <p class="side-title">Calendar navigator</p>
+  <div class="month-head"><button id="prevMonth" aria-label="Previous month">‹</button><span id="monthLabel">Select a CSV</span><button id="nextMonth" aria-label="Next month">›</button></div>
+  <div class="cal" id="calendar"></div>
+  <div class="sidebar-channel-groups" id="sidebarChannelGroups">
+   <section class="sidebar-channel-group" aria-label="Primary dataset channels">
+    <h3>Primary dataset</h3>
+    <p class="channel-instruction">Primary logger channels are enabled by default. Toggle any channel to change the display.</p>
+    <div id="primaryChannels"><p class="channel-empty">Import a primary logger CSV to discover channels.</p></div>
+   </section>
+   <section class="sidebar-channel-group secondary-sidebar-group" aria-label="Additional data channels">
+    <h3>Additional data channels</h3>
+    <p class="channel-instruction">Station ambient temperature is enabled by default; other channels start hidden.</p>
+    <div class="secondary-choices" id="secondaryChoices"><p class="channel-empty">Import a CSV to discover channels.</p></div>
+   </section>
+  </div>
+ </aside>
+ <section class="panel main-panel">
+  <div class="weekbar">
+   <div><h2 id="weekTitle">Load your merged CSV to begin</h2><div class="sub" id="weekSubtitle">Choose the CSV produced by the weather merge script.</div></div>
+  </div>
+  <div id="content" class="empty"><div><strong>No data loaded</strong>Open <em>Data Manager</em> to import your logger and additional sensor CSV files. Files stay in your browser; they are not uploaded.</div></div>
+  <div id="chartArea" hidden>
+   <div class="metrics">
+    <div class="metric"><div class="k">Office average</div><div class="v" id="avgLogger">—</div></div>
+    <div class="metric"><div class="k">Ambient average</div><div class="v" id="avgAmbient">—</div></div>
+    <div class="metric"><div class="k">Peak solar</div><div class="v" id="peakSolar">—</div></div>
+    <div class="metric"><div class="k">Samples</div><div class="v" id="samples">—</div></div>
+   </div>
+   <div class="chart-controls">
+    <label class="cursor-toggle"><input id="cursorEnabled" type="checkbox"> Show data cursor</label>
+   </div>
+   <div class="graph-window primary-graph-window" id="primaryGraphWindow">
+    <div class="chart-with-nav">
+     <button class="plot-nav left" id="prev" aria-label="Previous week" title="Previous week (←)">‹</button>
+     <div class="chart-wrap"><canvas id="chart"></canvas><div id="zoomSelectionMain" class="zoom-selection"></div></div>
+     <button class="plot-nav right" id="next" aria-label="Next week" title="Next week (→)">›</button>
+    </div>
+    <div class="axis-note"><span>Left axis: temperature (°F)</span><span id="cursorTimestamp" class="cursor-timestamp" hidden></span><span>Right axis: solar intensity (W/m²)</span></div>
+    <div class="resize-grip" id="mainResizeGrip" role="separator" aria-orientation="horizontal" aria-label="Resize entire primary graph window" title="Drag to resize entire primary graph window"></div>
+   </div>
+   <div class="schedule-panel" id="schedulePanel">
+    <div class="schedule-heading"><strong>CPG Weather Station</strong></div>
+    <div class="secondary-graph-legend" id="secondaryGraphLegend" aria-label="Visible CPG Weather Station data channels"></div>
+    <div class="schedule-wrap"><canvas id="scheduleChart"></canvas><div id="zoomSelectionSecondary" class="zoom-selection"></div></div>
+    <div class="schedule-caption" id="secondaryCaption">Monday–Friday, 7:00 AM–5:00 PM shown in white; off-hours shown in gray. Import a CSV in Data Manager to discover additional channels.</div>
+    <div class="resize-grip secondary-grip" id="secondaryResizeGrip" role="separator" aria-orientation="horizontal" aria-label="Resize entire CPG Weather Station window" title="Drag to resize entire CPG Weather Station window"></div>
+   </div>
+   <div class="zoom-bar">
+    <span>Week overview</span>
+    <div class="week-scroll" id="weekScroll" role="slider" aria-label="Pan through current week" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+     <div class="week-scroll-thumb" id="weekScrollThumb"></div>
+    </div>
+    <button id="resetZoom" disabled>Reset zoom</button>
+   </div>
+   <div class="loaded-files" id="loadedFiles">No data files loaded.</div>
+   <div class="status" id="status"></div>
+  </div>
+ </section>
+</main>
+<footer>Weeks run Monday–Sunday. Missing dates remain gaps; no weather values are synthesized. Use ← / → to move between weeks. Right-click and drag on either graph to zoom within the current week only; use the bottom scrollbar to pan within that week.</footer>
+
+<div class="modal-backdrop" id="dataManagerModal" hidden>
+ <section class="data-manager-dialog" role="dialog" aria-modal="true" aria-labelledby="dataManagerTitle">
+  <div class="dm-header">
+   <div><h2 id="dataManagerTitle">Data Manager</h2><p>Import CSV files, inspect recognized signals, and manage data sources.</p></div>
+   <button id="closeDataManager" class="dm-close" aria-label="Close Data Manager">×</button>
+  </div>
+  <div class="dm-import-row">
+   <div><strong>Add data sources</strong><p>Choose one or more CSV files. The viewer will identify timestamps, numeric columns, and likely measurement units.</p></div>
+   <label class="file-label">＋ Select CSV files<input id="dataManagerFiles" type="file" accept=".csv,text/csv" multiple></label>
+  </div>
+  <div class="dm-note"><strong>Import behavior:</strong> all recognized channels are imported. The three primary logger channels start enabled; only weather-station ambient temperature starts enabled on the lower graph. All other additional channels remain disabled until selected.</div>
+  <div class="dm-columns">
+   <section><h3>Data sources</h3><div id="dmSources" class="dm-source-list"><p class="dm-empty">No data sources imported yet.</p></div></section>
+   <section><h3>Recognized channels</h3><div id="dmChannels" class="dm-channel-list"><p class="dm-empty">Import a CSV to inspect its channels.</p></div></section>
+  </div>
+  <div class="dm-footer"><span id="dmStatus">Files are processed locally in your browser.</span><button id="doneDataManager" class="dm-done">Done</button></div>
+ </section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let rows=[], weeks=[], weekIndex=0, monthCursor=null, selectedDate=null;
+let weatherRows=[], loadedNames=[], zoomStart=null, zoomEnd=null, dragZoom=null;
+let dataSources=[], nextSourceId=1, nextDynamicChannelId=1;
+const primaryChannelDefs={
+ logger:{label:'Office temperature',unit:'°F',color:'#1769aa',field:'logger'},
+ ambient:{label:'Ambient temperature',unit:'°F',color:'#16845b',field:'ambient'},
+ solar:{label:'Solar intensity',unit:'W/m²',color:'#d98b19',field:'solar'}
+};
+const channelVisibility={logger:false,ambient:false,solar:false};
+const secondaryFields={
+ track:{label:'Track temperature',unit:'°F',key:'Track Temperature'},
+ weatherAmbient:{label:'Weather-station ambient temperature',unit:'°F',key:'Ambient Temperature'},
+ pressure:{label:'Barometric pressure',unit:'inHg',key:'Barometric Pressure (absolute)'},
+ humidity:{label:'Relative humidity',unit:'%',key:'Relative Humidity'},
+ rain:{label:'Cumulative daily rainfall',unit:'',key:'Cumulative Daily Rainfall'},
+ wind:{label:'Wind speed',unit:'',key:'Wind Speed @ ground'},
+ gust:{label:'Wind speed gust',unit:'',key:'Wind Speed Gust @ ground'},
+ direction:{label:'Wind direction',unit:'°',key:'Wind Direction @ ground'},
+ dew:{label:'Dew point',unit:'°F',key:'Dew Point'},
+ heat:{label:'Heat index',unit:'°F',key:'Heat Index'},
+ windchill:{label:'Windchill',unit:'°F',key:'Windchill'}
+};
+const parseCSV=text=>{
+ const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/); if(!lines.length) return [];
+ const split=line=>{let out=[],v='',q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'){if(q&&line[i+1]==='"'){v+='"';i++}else q=!q}else if(c===','&&!q){out.push(v);v=''}else v+=c}out.push(v);return out};
+ const headers=split(lines[0]).map(x=>x.trim());
+ return lines.slice(1).filter(x=>x.trim()).map(line=>{const vals=split(line),o={};headers.forEach((h,i)=>o[h]=(vals[i]??'').trim());return o});
+};
+function dateOnly(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
+function key(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function monday(d){let x=dateOnly(d);x.setDate(x.getDate()-(x.getDay()+6)%7);return x}
+function weekBounds(w){
+ const start=new Date(w.start);start.setHours(0,0,0,0);
+ const end=new Date(start);end.setDate(end.getDate()+7);
+ return {start,end};
+}
+function parseRows(raw){
+ const timeCol=Object.keys(raw[0]||{}).find(k=>/timestamp/i.test(k))||'timestamp_local_utc_minus_0500';
+ const tempCol=Object.keys(raw[0]||{}).find(k=>/logger_temperature/i.test(k))||'logger_temperature_F';
+ const ambCol=Object.keys(raw[0]||{}).find(k=>/ambient_temperature/i.test(k))||'ambient_temperature_C';
+ const solarCol=Object.keys(raw[0]||{}).find(k=>/solar_intensity/i.test(k))||'solar_intensity_W_m2';
+ const arr=[];
+ for(const r of raw){const dt=new Date(String(r[timeCol]).replace(' ','T')+'-05:00');if(isNaN(dt))continue;
+  const logger=Number(r[tempCol]),a=Number(r[ambCol]),sol=Number(r[solarCol]);
+  arr.push({date:dateOnly(dt),time:dt,logger:Number.isFinite(logger)?logger:null,
+   ambient:Number.isFinite(a)?(a*9/5+32):null,solar:Number.isFinite(sol)?sol:null});
+ }
+ return arr.sort((a,b)=>a.time-b.time);
+}
+
+function detectTimeColumn(headers){
+ return headers.find(k=>/^(date\/time|datetime|timestamp|date time|time stamp)$/i.test(k.trim())) ||
+        headers.find(k=>/timestamp|date.*time|time.*date/i.test(k)) ||
+        headers.find(k=>/^date$/i.test(k.trim()));
+}
+function parseFlexibleTimestamp(value){
+ const v=String(value??'').trim();if(!v)return null;
+ // Existing logger export: YYYY-MM-DD HH:mm:ss, local time (UTC-05 in this dataset).
+ let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+ if(m)return new Date(`${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}T${String(m[4]).padStart(2,'0')}:${m[5]}:${m[6]||'00'}-05:00`);
+ // WeatherExport: MM/DD/YYYY HH:mm[:ss], local time.
+ m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+ if(m)return new Date(`${m[3]}-${String(m[1]).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}T${String(m[4]).padStart(2,'0')}:${m[5]}:${m[6]||'00'}-05:00`);
+ const d=new Date(v);return Number.isNaN(d.getTime())?null:d;
+}
+function inferUnit(header){
+ const h=header.toLowerCase();
+ const match=h.match(/\(([^)]+)\)|\[([^\]]+)\]/);if(match)return match[1]||match[2];
+ if(/\b(fahrenheit|temp_f|_f\b|°f)/i.test(h))return '°F';
+ if(/\b(celsius|temp_c|_c\b|°c)/i.test(h))return '°C';
+ if(/humidity|relative.?humidity|rh\b/.test(h))return '%';
+ if(/pressure/.test(h))return /kpa/.test(h)?'kPa':/mb|hpa/.test(h)?'hPa':'inHg';
+ if(/solar|radiation|irradiance/.test(h))return 'W/m²';
+ if(/wind.*direction|direction.*wind/.test(h))return '°';
+ if(/wind/.test(h))return /km\/?h/.test(h)?'km/h':'mph';
+ if(/rain|precip/.test(h))return 'mm';
+ if(/voltage/.test(h))return 'V';
+ if(/current/.test(h))return 'A';
+ return '';
+}
+function humanizeHeader(header){
+ return header.replace(/[_-]+/g,' ').replace(/\s+/g,' ').replace(/\b\w/g,c=>c.toUpperCase()).trim();
+}
+function normalizedHeader(v){return String(v).toLowerCase().replace(/[^a-z0-9]/g,'')}
+function findKnownSecondary(header){
+ const n=normalizedHeader(header);
+ return Object.entries(secondaryFields).find(([id,d])=>normalizedHeader(d.key)===n || normalizedHeader(d.label)===n);
+}
+function parseGenericSource(raw,sourceId){
+ if(!raw.length)throw Error('The CSV contains no data rows.');
+ const headers=Object.keys(raw[0]),timeKey=detectTimeColumn(headers);
+ if(!timeKey)throw Error('Could not identify a date/time column. Expected a header such as Date/Time, Timestamp, or Date.');
+ const candidates=headers.filter(h=>h!==timeKey).map(h=>{
+  const vals=raw.slice(0,Math.min(raw.length,300)).map(r=>String(r[h]??'').trim()).filter(Boolean);
+  const numeric=vals.filter(v=>Number.isFinite(Number(v.replace(/,/g,''))));
+  return {header:h,ratio:vals.length?numeric.length/vals.length:0,count:numeric.length};
+ }).filter(x=>x.count>=2&&x.ratio>=.65);
+ if(!candidates.length)throw Error('No numeric measurement columns were found beside the timestamp column.');
+ const channelIds=[];
+ for(const c of candidates){
+  const known=findKnownSecondary(c.header);
+  let id=known?known[0]:`source${sourceId}_channel${nextDynamicChannelId++}`;
+  if(known && dataSources.some(src=>src.channels.includes(id))) id=`source${sourceId}_${id}`;
+  const label=known?known[1].label:humanizeHeader(c.header);
+  const unit=known?known[1].unit:inferUnit(c.header);
+  const colorPalette=['#7356a5','#16845b','#b45309','#0e7490','#64748b','#c2410c','#be185d','#7c3aed','#0f766e','#dc2626','#2563eb','#a16207'];
+  const color=known?(secondaryColors[id]||colorPalette[channelIds.length%colorPalette.length]):colorPalette[(nextDynamicChannelId-1)%colorPalette.length];
+  secondaryFields[id]={label,unit,key:c.header,color,sourceId,sourceName:''};
+  channelIds.push(id);
+ }
+ const records=[];
+ for(const r of raw){
+  const dt=parseFlexibleTimestamp(r[timeKey]);if(!dt||Number.isNaN(dt.getTime()))continue;
+  const v={date:dateOnly(dt),time:dt};
+  candidates.forEach((c,i)=>{
+   const n=Number(String(r[c.header]??'').replace(/,/g,''));
+   v[channelIds[i]]=String(r[c.header]??'').trim()===''||!Number.isFinite(n)?null:n;
+  });
+  records.push(v);
+ }
+ if(!records.length)throw Error('A timestamp column was found, but no valid date/time records could be parsed.');
+ return {records,channelIds,timeKey,rowCount:records.length};
+}
+function parseWeatherRows(raw){
+ const timeKey=Object.keys(raw[0]||{}).find(k=>/^date\/time$/i.test(k.trim()))||
+               Object.keys(raw[0]||{}).find(k=>/date.*time/i.test(k));
+ if(!timeKey)throw Error('WeatherExport CSV needs a Date/Time column.');
+ const out=[];
+ for(const r of raw){
+  const stamp=String(r[timeKey]||'').trim();
+  const m=stamp.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if(!m)continue;
+  const dt=new Date(`${m[3]}-${String(m[1]).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}T${String(m[4]).padStart(2,'0')}:${m[5]}:${m[6]||'00'}-05:00`);
+  if(isNaN(dt))continue;
+  const v={date:dateOnly(dt),time:dt};
+  for(const [id,def] of Object.entries(secondaryFields)){
+   const n=Number(String(r[def.key]??'').replace(/,/g,''));
+   v[id]=String(r[def.key]??'').trim()===''||!Number.isFinite(n)?null:n;
+  }
+  out.push(v);
+ }
+ return out.sort((a,b)=>a.time-b.time);
+}
+
+function renderChannelControls(){
+ const primary=$('primaryChannels'),secondary=$('secondaryChoices');
+ primary.replaceChildren();secondary.replaceChildren();
+ const primaryAvailable=dataSources.some(x=>x.kind==='primary');
+ if(primaryAvailable){
+  Object.entries(primaryChannelDefs).forEach(([id,d])=>{
+   const label=document.createElement('label'),input=document.createElement('input'),dot=document.createElement('span');
+   input.type='checkbox';input.id='show'+id[0].toUpperCase()+id.slice(1);input.checked=!!channelVisibility[id];
+   input.addEventListener('change',()=>{channelVisibility[id]=input.checked;if(weeks.length){drawChart(weeks[weekIndex]);updateCursorReadout(weeks[weekIndex])}});
+   dot.className='dot';dot.style.background=d.color;label.append(input,dot,document.createTextNode(`${d.label} (${d.unit})`));primary.append(label);
+  });
+ }else{const p=document.createElement('p');p.className='channel-empty';p.textContent='Import a primary logger CSV to discover channels.';primary.append(p)}
+ const ids=Object.keys(secondaryFields).filter(id=>dataSources.some(src=>src.channels.includes(id)));
+ ids.forEach(id=>{
+  const d=secondaryFields[id],label=document.createElement('label'),input=document.createElement('input'),dot=document.createElement('span');
+  input.type='checkbox';input.value=id;input.checked=!!channelVisibility[id];
+  input.addEventListener('change',()=>{channelVisibility[id]=input.checked;if(weeks.length){drawSchedule(weeks[weekIndex]);updateCursorReadout(weeks[weekIndex])}});
+  dot.className='dot';dot.style.background=d.color||secondaryColors[id]||'#7356a5';
+  label.append(input,dot,document.createTextNode(`${d.label}${d.unit?' ('+d.unit+')':''}`));secondary.append(label);
+ });
+ if(!ids.length){const p=document.createElement('p');p.className='channel-empty';p.textContent='Import a CSV to discover channels.';secondary.append(p)}
+}
+function refreshLoadedFiles(){
+ $('loadedFiles').textContent=dataSources.length?'Loaded: '+dataSources.map(x=>x.name).join(' · '):'No data files loaded.';
+}
+function renderDataManager(){
+ const srcHost=$('dmSources'),chHost=$('dmChannels');srcHost.replaceChildren();chHost.replaceChildren();
+ if(!dataSources.length){const p=document.createElement('p');p.className='dm-empty';p.textContent='No data sources imported yet.';srcHost.append(p)}
+ dataSources.forEach(src=>{
+  const card=document.createElement('div');card.className='dm-source-card';
+  const top=document.createElement('div');top.className='dm-source-top';
+  const title=document.createElement('strong');title.textContent=src.name;
+  const meta=document.createElement('small');meta.textContent=`${src.kind==='primary'?'Primary logger dataset':'Additional dataset'} · ${src.rowCount.toLocaleString()} records · ${src.channels.length} channels`;
+  const remove=document.createElement('button');remove.className='dm-remove';remove.textContent='Remove';remove.addEventListener('click',()=>removeDataSource(src.id));
+  top.append(title,remove);card.append(top,meta);srcHost.append(card);
+  src.channels.forEach(id=>{
+   const d=id in primaryChannelDefs?primaryChannelDefs[id]:secondaryFields[id];
+   const line=document.createElement('div');line.className='dm-source-channel';
+   line.textContent=(d?.label||id)+(d?.unit?' ('+d.unit+')':'')+' · '+(src.kind==='primary'?'Primary graph':'Secondary graph');
+   card.append(line);
+  });
+ });
+ const channelRows=[];
+ dataSources.forEach(src=>src.channels.forEach(id=>{
+  const d=id in primaryChannelDefs?primaryChannelDefs[id]:secondaryFields[id];
+  channelRows.push({name:d?.label||id,unit:d?.unit||'',source:src.name,group:src.kind==='primary'?'Primary graph':'Secondary graph',enabled:!!channelVisibility[id]});
+ }));
+ if(!channelRows.length){const p=document.createElement('p');p.className='dm-empty';p.textContent='Import a CSV to inspect its channels.';chHost.append(p)}
+ channelRows.forEach(c=>{
+  const row=document.createElement('div');row.className='dm-channel-row';
+  const a=document.createElement('div');const name=document.createElement('strong');name.textContent=c.name+(c.unit?' ('+c.unit+')':'');
+  const meta=document.createElement('small');meta.textContent=`${c.source} · Suggested destination: ${c.group}`;
+  a.append(name,meta);const state=document.createElement('span');state.className='dm-disabled';state.textContent=c.enabled?'Enabled':'Disabled';row.append(a,state);chHost.append(row);
+ });
+ $('dmStatus').textContent=`${dataSources.length} source(s) · ${channelRows.length} recognized channel(s). Primary logger channels start enabled; only station ambient temperature starts enabled among additional channels.`;
+}
+function rebuildWeeks(){
+ if(!rows.length)return;
+ const map=new Map();rows.forEach(r=>{const k=key(monday(r.date));if(!map.has(k))map.set(k,[]);map.get(k).push(r)});
+ weeks=[...map.keys()].sort().map(k=>({start:new Date(k+'T12:00:00'),data:map.get(k)}));
+ weekIndex=Math.max(0,Math.min(weekIndex,weeks.length-1));
+ selectedDate=rows[0].date;monthCursor=new Date(rows[0].date.getFullYear(),rows[0].date.getMonth(),1);
+ $('content').hidden=true;$('chartArea').hidden=false;
+ render();
+}
+function removeDataSource(id){
+ const src=dataSources.find(x=>x.id===id);if(!src)return;
+ if(src.kind==='primary'){
+  rows=[];weeks=[];channelVisibility.logger=false;channelVisibility.ambient=false;channelVisibility.solar=false;
+ }else{
+  weatherRows=weatherRows.filter(r=>!src.channels.some(ch=>Object.prototype.hasOwnProperty.call(r,ch)));
+  src.channels.forEach(ch=>{delete secondaryFields[ch];delete channelVisibility[ch]});
+ }
+ dataSources=dataSources.filter(x=>x.id!==id);
+ if(!rows.length){$('chartArea').hidden=true;$('content').hidden=false}
+ renderChannelControls();refreshLoadedFiles();renderDataManager();
+ if(weeks.length)render();
+}
+async function importDataFiles(files){
+ const results=[];
+ for(const file of files){
+  const raw=parseCSV(await file.text());
+  if(!raw.length)throw Error(`${file.name}: no data rows found.`);
+  const headers=Object.keys(raw[0]);
+  const isPrimary=headers.some(h=>/timestamp_local_utc_minus_0500/i.test(h))&&headers.some(h=>/logger_temperature/i.test(h));
+  if(isPrimary){
+   if(dataSources.some(x=>x.kind==='primary'))throw Error('A primary logger CSV is already loaded. Remove it in Data Manager before replacing it.');
+   const parsed=parseRows(raw);if(!parsed.length)throw Error(`${file.name}: no valid logger timestamps were found.`);
+   rows=parsed;
+   const src={id:nextSourceId++,name:file.name,kind:'primary',rowCount:rows.length,channels:['logger','ambient','solar']};
+   dataSources.push(src);
+   ['logger','ambient','solar'].forEach(id=>channelVisibility[id]=true);
+   rebuildWeeks();results.push(`${file.name}: primary logger dataset, ${rows.length.toLocaleString()} records.`);
+  }else{
+   const sourceId=nextSourceId++,parsed=parseGenericSource(raw,sourceId);
+   const src={id:sourceId,name:file.name,kind:'additional',rowCount:parsed.rowCount,channels:parsed.channelIds};
+   parsed.channelIds.forEach(id=>{
+    secondaryFields[id].sourceName=file.name;
+    // Default only the recognized weather-station ambient-temperature channel on.
+    channelVisibility[id]=(id==='weatherAmbient');
+   });
+   dataSources.push(src);weatherRows=weatherRows.concat(parsed.records);weatherRows.sort((a,b)=>a.time-b.time);
+   results.push(`${file.name}: ${parsed.rowCount.toLocaleString()} records, ${parsed.channelIds.length} channels detected.`);
+   if(weeks.length)render();
+  }
+ }
+ renderChannelControls();refreshLoadedFiles();renderDataManager();
+ if(weeks.length){$('secondaryCaption').textContent=weatherRows.length?`${weatherRows.length.toLocaleString()} additional records loaded. White = Monday–Friday, 7 AM–5 PM; gray = off-hours.`:'Import additional data sources in Data Manager.';render()}
+ return results;
+}
+function openDataManager(){renderDataManager();$('dataManagerModal').hidden=false}
+function closeDataManager(){$('dataManagerModal').hidden=true}
+function loadFiles(primaryRaw, additional, names){
+ if(!primaryRaw.length)throw Error('The merged logger/weather CSV contains no data rows.');
+ rows=parseRows(primaryRaw);
+ if(!rows.length)throw Error('Could not recognize timestamps. Expected timestamp_local_utc_minus_0500.');
+ weatherRows=[];loadedNames=names.slice();
+ for(const item of additional){
+  try{weatherRows=weatherRows.concat(parseWeatherRows(item.raw));}
+  catch(err){console.warn('Skipped additional CSV:',item.name,err.message);}
+ }
+ weatherRows.sort((a,b)=>a.time-b.time);
+ const map=new Map();rows.forEach(r=>{const k=key(monday(r.date));if(!map.has(k))map.set(k,[]);map.get(k).push(r)});
+ weeks=[...map.keys()].sort().map(k=>({start:new Date(k+'T12:00:00'),data:map.get(k)}));
+ weekIndex=0;selectedDate=rows[0].date;monthCursor=new Date(rows[0].date.getFullYear(),rows[0].date.getMonth(),1);
+ zoomStart=null;zoomEnd=null;
+ $('content').hidden=true;$('chartArea').hidden=false;
+ $('loadedFiles').textContent='Loaded: '+loadedNames.join(' · ');
+ $('secondaryCaption').textContent=weatherRows.length?
+  `${weatherRows.length.toLocaleString()} additional weather-station records. White = Monday–Friday, 7 AM–5 PM; gray = off-hours.`:
+  'Load the WeatherExport CSV along with the merged CSV to populate this graph. White = office hours; gray = off-hours.';
+ render();
+}
+function fmt(d,opt={month:'short',day:'numeric'}){return d.toLocaleDateString('en-US',opt)}
+let cursorTime=null, cursorDragging=false;
+function channelOn(id){return !!channelVisibility[id]}
+function render(){
+ const w=weeks[weekIndex];if(!w)return;const end=new Date(w.start);end.setDate(end.getDate()+6);
+ $('weekTitle').textContent=`Week ${weekIndex+1} · ${fmt(w.start)} – ${fmt(end,{month:'short',day:'numeric',year:'numeric'})}`;
+ $('weekSubtitle').textContent=`${w.data.length.toLocaleString()} logger records · Monday–Sunday · local logger time`;
+ $('prev').disabled=weekIndex===0;$('next').disabled=weekIndex===weeks.length-1;
+ const vals=w.data, l=vals.map(x=>x.logger).filter(Number.isFinite), a=vals.map(x=>x.ambient).filter(Number.isFinite), sol=vals.map(x=>x.solar).filter(Number.isFinite);
+ $('avgLogger').textContent=l.length?(l.reduce((x,y)=>x+y,0)/l.length).toFixed(1)+' °F':'—';
+ $('avgAmbient').textContent=a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1)+' °F':'—';
+ $('peakSolar').textContent=sol.length?Math.max(...sol).toFixed(0)+' W/m²':'—';
+ $('samples').textContent=vals.length.toLocaleString();
+ const enabledPrimary=['logger','ambient','solar'].some(id=>channelVisibility[id]);
+ $('status').textContent=`Weather coverage: ambient ${a.length.toLocaleString()} samples; solar ${sol.length.toLocaleString()} samples. ${enabledPrimary?'':'Primary channels are imported but hidden — enable them in the left sidebar to display the upper graph. '}Blank weather fields are shown as gaps.`;
+ if(cursorTime && (cursorTime<w.start || cursorTime>=end)) cursorTime=null;
+ drawChart(w);drawSchedule(w);renderCalendar();updateCursorReadout(w);updateZoomControls(w);
+}
+function move(n){weekIndex=Math.max(0,Math.min(weeks.length-1,weekIndex+n));selectedDate=weeks[weekIndex].start;monthCursor=new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1);cursorTime=null;zoomStart=null;zoomEnd=null;render()}
+function chartGeometry(){
+ const c=$('chart'),W=c.clientWidth,H=c.clientHeight;
+ const pad={l:54,r:58,t:20,b:38},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
+ return {c,W,H,pad,pw,ph};
+}
+
+function drawCursorValueTag(ctx,x,y,text,color,W,H){
+ const label=String(text);ctx.save();ctx.font='600 10px Segoe UI,Arial';
+ const boxW=Math.max(36,ctx.measureText(label).width+10),boxH=17;
+ let bx=x+9;if(bx+boxW>W-3)bx=x-boxW-9;
+ const by=Math.max(2,Math.min(H-boxH-2,y-boxH/2));
+ ctx.fillStyle=color;ctx.globalAlpha=.94;ctx.beginPath();ctx.roundRect(bx,by,boxW,boxH,4);ctx.fill();
+ ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,bx+boxW/2,by+boxH/2);ctx.restore();
+}
+
+function drawChart(w){
+ const {c,W,H,pad,pw,ph}=chartGeometry(),dpr=window.devicePixelRatio||1;
+ c.width=Math.max(1,Math.round(W*dpr));c.height=Math.max(1,Math.round(H*dpr));
+ const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+ const {start:weekStart,end:weekEnd}=weekBounds(w);
+ const start=zoomStart||weekStart,end=zoomEnd||weekEnd;
+ const x=t=>pad.l+(t-start)/(end-start)*pw;
+ const visibleData=w.data.filter(r=>r.time>=start&&r.time<=end);
+ const visibleTemps=visibleData.flatMap(r=>[
+  channelOn('logger')?r.logger:null,channelOn('ambient')?r.ambient:null
+ ]).filter(Number.isFinite);
+ let lo=visibleTemps.length?Math.floor((Math.min(...visibleTemps)-2)/5)*5:0;
+ let hi=visibleTemps.length?Math.ceil((Math.max(...visibleTemps)+2)/5)*5:100;
+ if(hi-lo<10){lo-=5;hi+=5}
+ const y=v=>pad.t+(hi-v)/(hi-lo)*ph;
+ const maxSolar=Math.max(100,...(channelOn('solar')?visibleData.map(r=>r.solar||0):[0]));
+ const ys=v=>pad.t+ph-(v/maxSolar)*ph;
+ ctx.clearRect(0,0,W,H);ctx.font='11px Segoe UI,Arial';ctx.textBaseline='middle';
+ for(let i=0;i<=5;i++){let yy=pad.t+ph*i/5;ctx.strokeStyle='#e7edf1';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(W-pad.r,yy);ctx.stroke();let v=hi-(hi-lo)*i/5;ctx.fillStyle='#63717d';ctx.textAlign='right';ctx.fillText(v.toFixed(0),pad.l-9,yy);ctx.textAlign='left';ctx.fillText((maxSolar*(1-i/5)).toFixed(0),W-pad.r+9,yy)}
+ const step=Math.max(1,Math.floor(visibleData.length/5000));
+ if(channelOn('solar')){
+  const sd=visibleData.filter((r,i)=>i%step===0&&Number.isFinite(r.solar));
+  if(sd.length){ctx.beginPath();ctx.moveTo(x(sd[0].time),pad.t+ph);sd.forEach(r=>ctx.lineTo(x(r.time),ys(r.solar)));ctx.lineTo(x(sd[sd.length-1].time),pad.t+ph);ctx.closePath();ctx.fillStyle='rgba(233,162,59,.22)';ctx.fill();ctx.beginPath();sd.forEach((r,i)=>i?ctx.lineTo(x(r.time),ys(r.solar)):ctx.moveTo(x(r.time),ys(r.solar)));ctx.strokeStyle='#d98b19';ctx.lineWidth=1.5;ctx.stroke()}
+ }
+ function line(field,color){ctx.beginPath();let active=false;visibleData.forEach((r,i)=>{if(i%step!==0&&i!==visibleData.length-1)return;const v=r[field];if(!Number.isFinite(v)){active=false;return}if(!active){ctx.moveTo(x(r.time),y(v));active=true}else ctx.lineTo(x(r.time),y(v))});ctx.strokeStyle=color;ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke()}
+ if(channelOn('ambient'))line('ambient','#16845b');
+ if(channelOn('logger'))line('logger','#1769aa');
+ for(let i=0;i<7;i++){let d=new Date(weekStart);d.setDate(d.getDate()+i);if(d<start||d>end)continue;let xx=x(d);ctx.strokeStyle='#dfe6eb';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(xx,pad.t);ctx.lineTo(xx,pad.t+ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#5f6d78';ctx.textAlign='center';let next=new Date(d);next.setDate(next.getDate()+1);let mid=new Date(Math.max(d.getTime(),start.getTime())+(Math.min(next.getTime(),end.getTime())-Math.max(d.getTime(),start.getTime()))/2);ctx.fillText(fmt(mid,{weekday:'short',day:'numeric'}),x(mid),pad.t+ph+20)}
+ ctx.strokeStyle='#9eabb5';ctx.beginPath();ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,pad.t+ph);ctx.lineTo(W-pad.r,pad.t+ph);ctx.stroke();
+ // Compact legend mirrors the lower graph: only currently enabled channels appear.
+ ctx.font='10px Segoe UI,Arial';ctx.textBaseline='middle';let legendX=pad.l+2;
+ const upperLegend=[
+  ...(channelOn('logger')?[['Office temperature (°F)','#1769aa','line']]:[]),
+  ...(channelOn('ambient')?[['Ambient temperature (°F)','#16845b','line']]:[]),
+  ...(channelOn('solar')?[['Solar intensity (W/m²)','#d98b19','fill']]:[])
+ ];
+ upperLegend.forEach(([label,color,kind])=>{
+  if(kind==='fill'){ctx.fillStyle='rgba(233,162,59,.35)';ctx.fillRect(legendX,7,14,8);ctx.strokeStyle=color;ctx.strokeRect(legendX,7,14,8)}
+  else{ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(legendX,11);ctx.lineTo(legendX+14,11);ctx.stroke()}
+  ctx.fillStyle='#43515d';ctx.textAlign='left';ctx.fillText(label,legendX+19,11);
+  legendX+=19+ctx.measureText(label).width+17;
+ });
+ if($('cursorEnabled').checked && cursorTime){
+  const xx=x(cursorTime);ctx.strokeStyle='#d71920';ctx.lineWidth=1.5;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(xx,pad.t);ctx.lineTo(xx,pad.t+ph);ctx.stroke();
+  const cr=nearestRecord(w,cursorTime);
+  if(cr){
+   if(channelOn('logger')&&Number.isFinite(cr.logger))drawCursorValueTag(ctx,xx,y(cr.logger),cr.logger.toFixed(1)+' °F','#1769aa',W,H);
+   if(channelOn('ambient')&&Number.isFinite(cr.ambient))drawCursorValueTag(ctx,xx,y(cr.ambient),cr.ambient.toFixed(1)+' °F','#16845b',W,H);
+   if(channelOn('solar')&&Number.isFinite(cr.solar))drawCursorValueTag(ctx,xx,ys(cr.solar),cr.solar.toFixed(0)+' W/m²','#c17a12',W,H);
+  }
+ }
+}
+function selectedSecondaryChannels(){
+ return Object.keys(secondaryFields).filter(id=>!!channelVisibility[id]&&dataSources.some(src=>src.channels.includes(id)));
+}
+const secondaryColors={track:'#7356a5',weatherAmbient:'#16845b',pressure:'#b45309',humidity:'#0e7490',rain:'#64748b',wind:'#c2410c',gust:'#be185d',direction:'#7c3aed',dew:'#0f766e',heat:'#dc2626',windchill:'#2563eb'};
+
+function renderSecondaryLegend(selected){
+ const host=$('secondaryGraphLegend');
+ host.replaceChildren();
+ selected.forEach(id=>{
+  const def=secondaryFields[id];
+  if(!def)return;
+  const item=document.createElement('span');
+  item.className='secondary-legend-item';
+  const swatch=document.createElement('span');
+  swatch.className='secondary-legend-swatch';
+  swatch.style.background=secondaryFields[id].color||secondaryColors[id]||'#7356a5';
+  const label=document.createElement('span');
+  label.textContent=def.label+' ('+def.unit+')';
+  item.append(swatch,label);
+  host.append(item);
+ });
+}
+
+function drawSchedule(w){
+ const c=$('scheduleChart'),W=c.clientWidth,H=c.clientHeight,dpr=window.devicePixelRatio||1;
+ c.width=Math.max(1,Math.round(W*dpr));c.height=Math.max(1,Math.round(H*dpr));
+ const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ const pad={l:54,r:58,t:7,b:25},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
+ const {start:weekStart,end:weekEnd}=weekBounds(w);
+ const start=zoomStart||weekStart,end=zoomEnd||weekEnd;
+ const x=t=>pad.l+(t-start)/(end-start)*pw;
+ // Off-hours gray, weekday office hours white.
+ ctx.fillStyle='#e9edf0';ctx.fillRect(pad.l,pad.t,pw,ph);
+ for(let day=0;day<5;day++){const a=new Date(weekStart);a.setDate(a.getDate()+day);a.setHours(7,0,0,0);const b=new Date(a);b.setHours(17,0,0,0);const aa=Math.max(a,start),bb=Math.min(b,end);if(bb>aa){ctx.fillStyle='#fff';ctx.fillRect(x(aa),pad.t,x(bb)-x(aa),ph)}}
+ const selected=selectedSecondaryChannels();
+ renderSecondaryLegend(selected);
+ if(selected.length&&weatherRows.length){
+  selected.forEach((id,idx)=>{
+   const def=secondaryFields[id],data=weatherRows.filter(r=>r.time>=start&&r.time<=end&&Number.isFinite(r[id]));
+   if(!data.length)return;
+   const vals=data.map(r=>r[id]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(Math.abs(max)*.1,1);
+   const lo=min-range*.08,hi=max+range*.08,y=v=>pad.t+(hi-v)/(hi-lo)*ph;
+   ctx.beginPath();let active=false;data.forEach(r=>{if(!active){ctx.moveTo(x(r.time),y(r[id]));active=true}else ctx.lineTo(x(r.time),y(r[id]))});
+   ctx.strokeStyle=secondaryFields[id].color||secondaryColors[id]||'#7356a5';ctx.lineWidth=1.8;ctx.lineJoin='round';ctx.stroke();
+  });
+ }else{
+  ctx.fillStyle='#7b8790';ctx.font='12px Segoe UI,Arial';ctx.textAlign='center';
+  ctx.fillText(selected.length?'Load CPG Weather Station CSV to populate selected channels':'Select one or more channels above',pad.l+pw/2,pad.t+ph/2);
+ }
+ ctx.strokeStyle='#d5dde3';ctx.lineWidth=1;ctx.strokeRect(pad.l,pad.t,pw,ph);
+ for(let i=0;i<7;i++){let d=new Date(weekStart);d.setDate(d.getDate()+i);if(d<start||d>end)continue;let next=new Date(d);next.setDate(next.getDate()+1);let mid=new Date(Math.max(d,start)+(Math.min(next,end)-Math.max(d,start))/2);ctx.fillStyle='#667481';ctx.font='10px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText(fmt(mid,{weekday:'short'}),x(mid),H-10)}
+ if($('cursorEnabled').checked&&cursorTime){
+  let xx=x(cursorTime);ctx.strokeStyle='#d71920';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(xx,pad.t);ctx.lineTo(xx,pad.t+ph);ctx.stroke();
+  selected.forEach(id=>{
+   const nearest=weatherRows.filter(r=>Number.isFinite(r[id])).reduce((best,r)=>!best||Math.abs(r.time-cursorTime)<Math.abs(best.time-cursorTime)?r:best,null);
+   if(!nearest)return;
+   const vals=weatherRows.filter(r=>r.time>=start&&r.time<=end&&Number.isFinite(r[id])).map(r=>r[id]);
+   if(!vals.length)return;
+   const mn=Math.min(...vals),mx=Math.max(...vals),range=mx-mn||Math.max(Math.abs(mx)*.1,1);
+   const lo=mn-range*.08,hi=mx+range*.08,yy=pad.t+(hi-nearest[id])/(hi-lo)*ph;
+   drawCursorValueTag(ctx,xx,yy,nearest[id].toFixed(2)+(secondaryFields[id].unit||''),secondaryColors[id]||secondaryFields[id].color||'#7356a5',W,H);
+  });
+ }
+}
+function updateZoomControls(w){
+ const track=$('weekScroll'),thumb=$('weekScrollThumb'),reset=$('resetZoom');
+ const {start:weekStart,end:weekEnd}=weekBounds(w);
+ const full=weekEnd-weekStart,zoomed=!!(zoomStart&&zoomEnd);
+ const viewStart=zoomed?zoomStart:weekStart,viewEnd=zoomed?zoomEnd:weekEnd;
+ const left=Math.max(0,Math.min(1,(viewStart-weekStart)/full));
+ const width=Math.max(0,Math.min(1,(viewEnd-viewStart)/full));
+ thumb.style.left=(left*100)+'%';thumb.style.width=(width*100)+'%';
+ reset.disabled=!zoomed;
+ track.setAttribute('aria-valuenow',String(Math.round(left*100)));
+}
+function panZoomTo(leftFraction){
+ const w=weeks[weekIndex];if(!w||!zoomStart||!zoomEnd)return;
+ const {start:ws,end:we}=weekBounds(w);
+ const span=zoomEnd-zoomStart,travel=Math.max(0,(we-ws)-span);
+ const left=Math.max(0,Math.min(1,leftFraction));
+ zoomStart=new Date(ws.getTime()+travel*left);zoomEnd=new Date(zoomStart.getTime()+span);
+ if(cursorTime){const offset=(cursorTime.getTime()-(zoomStart.getTime()-travel*left))/(span);cursorTime=new Date(zoomStart.getTime()+Math.max(0,Math.min(1,offset))*span)}
+ drawChart(w);drawSchedule(w);updateCursorReadout(w);updateZoomControls(w);
+}
+function setZoomFromSelection(a,b){
+ const w=weeks[weekIndex];if(!w)return;
+ const {start:weekStart,end:weekEnd}=weekBounds(w);
+ const lo=Math.max(weekStart.getTime(),Math.min(a.getTime(),b.getTime()));
+ const hi=Math.min(weekEnd.getTime(),Math.max(a.getTime(),b.getTime()));
+ if(hi-lo<60*1000)return;
+ zoomStart=new Date(lo);zoomEnd=new Date(hi);
+ cursorTime=null;
+ render();
+}
+function nearestRecord(w,t){
+ let lo=0,hi=w.data.length-1;while(lo<hi){let mid=(lo+hi)>>1;if(w.data[mid].time<t)lo=mid+1;else hi=mid}
+ if(lo>0&&Math.abs(w.data[lo-1].time-t)<Math.abs(w.data[lo].time-t))lo--;
+ return w.data[lo]||null;
+}
+function updateCursorReadout(w){
+ const stamp=$('cursorTimestamp');
+ if(!$('cursorEnabled').checked||!cursorTime){stamp.hidden=true;stamp.textContent='';return}
+ stamp.textContent=`${fmt(cursorTime,{weekday:'short',month:'short',day:'numeric',year:'numeric'})} · ${fmt(cursorTime,{hour:'numeric',minute:'2-digit'})}`;
+ stamp.hidden=false;
+}
+function setCursorFromPointer(e,canvasId='chart'){
+ const w=weeks[weekIndex];if(!w||!$('cursorEnabled').checked)return;
+ const c=$(canvasId),rect=c.getBoundingClientRect(),px=e.clientX-rect.left;
+ const padL=54,padR=58,plotW=rect.width-padL-padR;
+ const ratio=Math.max(0,Math.min(1,(px-padL)/plotW));
+ const bounds=weekBounds(w),viewS=zoomStart||bounds.start,viewE=zoomEnd||bounds.end;
+ cursorTime=new Date(viewS.getTime()+ratio*(viewE-viewS));
+ drawChart(w);drawSchedule(w);updateCursorReadout(w);
+}
+function setCursorFromPointer(e){
+ const w=weeks[weekIndex];if(!w||!$('cursorEnabled').checked)return;
+ const c=$('chart'),rect=c.getBoundingClientRect(),px=e.clientX-rect.left;
+ const padL=54,padR=58,plotW=rect.width-padL-padR;
+ const ratio=Math.max(0,Math.min(1,(px-padL)/plotW));
+ const bounds=weekBounds(w),viewS=zoomStart||bounds.start,viewE=zoomEnd||bounds.end;
+ cursorTime=new Date(viewS.getTime()+ratio*(viewE-viewS));
+ drawChart(w);drawSchedule(w);updateCursorReadout(w);
+}
+function renderCalendar(){
+ if(!monthCursor)return;const y=monthCursor.getFullYear(),m=monthCursor.getMonth();$('monthLabel').textContent=monthCursor.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+ const first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();let html=['M','T','W','T','F','S','S'].map(x=>`<div class="dow">${x}</div>`).join('');
+ const prevDays=new Date(y,m,0).getDate();
+ for(let i=0;i<42;i++){let day=i-offset+1,d=new Date(y,m,day),inMonth=day>=1&&day<=days,weekStart=monday(d),wi=weeks.findIndex(w=>key(w.start)===key(weekStart));let has=rows.some(r=>key(r.date)===key(d));let cls='day'+(!inMonth?' out':'')+(has?' has-data':'')+(wi===weekIndex?' in-week':'')+(selectedDate&&key(d)===key(selectedDate)?' selected':'');html+=`<button class="${cls}" data-date="${key(d)}" ${wi<0?'disabled':''}>${inMonth?day:(day<1?prevDays+day:day-days)}</button>`}
+ $('calendar').innerHTML=html;
+ $('calendar').querySelectorAll('button[data-date]').forEach(b=>b.addEventListener('click',()=>{const d=new Date(b.dataset.date+'T12:00:00'),wi=weeks.findIndex(w=>key(w.start)===key(monday(d)));if(wi>=0){weekIndex=wi;selectedDate=d;render()}}));
+}
+
+$('openDataManager').addEventListener('click',openDataManager);
+$('closeDataManager').addEventListener('click',closeDataManager);
+$('doneDataManager').addEventListener('click',closeDataManager);
+$('dataManagerModal').addEventListener('click',e=>{if(e.target===$('dataManagerModal'))closeDataManager()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dataManagerModal').hidden)closeDataManager()});
+$('dataManagerFiles').addEventListener('change',async e=>{
+ const files=[...e.target.files];if(!files.length)return;
+ $('dmStatus').textContent=`Importing ${files.length} file(s)…`;
+ try{
+  const messages=await importDataFiles(files);
+  $('dmStatus').textContent=messages.join('  ');
+ }catch(err){alert(err.message);$('dmStatus').textContent='Import stopped: '+err.message}
+ e.target.value='';
+});
+$('prev').addEventListener('click',()=>move(-1));
+$('next').addEventListener('click',()=>move(1));
+$('prevMonth').onclick=()=>{monthCursor.setMonth(monthCursor.getMonth()-1);renderCalendar()};
+$('nextMonth').onclick=()=>{monthCursor.setMonth(monthCursor.getMonth()+1);renderCalendar()};
+
+let scrollDrag=null;
+$('weekScroll').addEventListener('pointerdown',e=>{
+ if(!weeks.length||!zoomStart||!zoomEnd)return;
+ const track=$('weekScroll'),thumb=$('weekScrollThumb'),r=track.getBoundingClientRect(),tr=thumb.getBoundingClientRect();
+ const fullW=r.width,thumbW=tr.width,leftPx=tr.left-r.left;
+ const onThumb=e.target===thumb||thumb.contains(e.target);
+ const fraction=Math.max(0,Math.min(1,(e.clientX-r.left)/fullW));
+ if(!onThumb){
+  const left=Math.max(0,Math.min(1,fraction-(thumbW/fullW)/2));panZoomTo(left);
+  scrollDrag={pointerId:e.pointerId,startX:e.clientX,startLeft:left,trackWidth:fullW,thumbWidth:thumbW};
+ }else{
+  scrollDrag={pointerId:e.pointerId,startX:e.clientX,startLeft:leftPx,trackWidth:fullW,thumbWidth:thumbW};
+ }
+ track.setPointerCapture(e.pointerId);e.preventDefault();
+});
+$('weekScroll').addEventListener('pointermove',e=>{
+ if(!scrollDrag||e.pointerId!==scrollDrag.pointerId)return;
+ const travelPx=Math.max(1,scrollDrag.trackWidth-scrollDrag.thumbWidth);
+ const leftPx=Math.max(0,Math.min(travelPx,scrollDrag.startLeft+(e.clientX-scrollDrag.startX)));
+ panZoomTo(leftPx/travelPx);
+});
+$('weekScroll').addEventListener('pointerup',()=>{scrollDrag=null});
+$('weekScroll').addEventListener('pointercancel',()=>{scrollDrag=null});
+$('weekScroll').addEventListener('keydown',e=>{
+ if(!zoomStart)return;const r=$('weekScroll').getBoundingClientRect(),thumb=$('weekScrollThumb').getBoundingClientRect(),travel=Math.max(1,r.width-thumb.width);
+ const current=(thumb.left-r.left)/travel;
+ if(e.key==='ArrowLeft'){e.preventDefault();panZoomTo(current-.05)}
+ if(e.key==='ArrowRight'){e.preventDefault();panZoomTo(current+.05)}
+});
+$('resetZoom').addEventListener('click',()=>{zoomStart=null;zoomEnd=null;if(weeks.length)render()});
+$('cursorEnabled').addEventListener('change',()=>{if(!weeks.length)return;if($('cursorEnabled').checked){const w=weeks[weekIndex],bounds=weekBounds(w),a=zoomStart||bounds.start,b=zoomEnd||bounds.end;cursorTime=new Date(a.getTime()+(b-a)/2)}else cursorTime=null;drawChart(weeks[weekIndex]);drawSchedule(weeks[weekIndex]);updateCursorReadout(weeks[weekIndex])});
+function beginZoom(e,canvasId,overlayId){
+ if(e.button!==2)return; e.preventDefault();
+ const canvas=$(canvasId),rect=canvas.getBoundingClientRect(),x=Math.max(54,Math.min(rect.width-58,e.clientX-rect.left));
+ dragZoom={canvasId,overlayId,startX:x,currentX:x,rect};$(overlayId).style.display='block';
+ $(overlayId).style.left=x+'px';$(overlayId).style.width='0px';canvas.setPointerCapture(e.pointerId);
+}
+function moveZoom(e){
+ if(!dragZoom)return;const x=Math.max(54,Math.min(dragZoom.rect.width-58,e.clientX-dragZoom.rect.left));
+ dragZoom.currentX=x;const el=$(dragZoom.overlayId);el.style.left=Math.min(dragZoom.startX,x)+'px';el.style.width=Math.abs(x-dragZoom.startX)+'px';
+}
+function endZoom(){
+ if(!dragZoom)return;const d=dragZoom,w=weeks[weekIndex],rect=d.rect;
+ const padL=54,padR=58,plotW=rect.width-padL-padR;
+ const a=Math.min(d.startX,d.currentX),b=Math.max(d.startX,d.currentX);
+ const bounds=weekBounds(w),viewS=zoomStart||bounds.start,viewE=zoomEnd||bounds.end;
+ const t1=new Date(viewS.getTime()+(a-padL)/plotW*(viewE-viewS));
+ const t2=new Date(viewS.getTime()+(b-padL)/plotW*(viewE-viewS));
+ $(d.overlayId).style.display='none';dragZoom=null;setZoomFromSelection(t1,t2);
+}
+['chart','scheduleChart'].forEach((id,i)=>{
+ const canvas=$(id),overlay=i?'zoomSelectionSecondary':'zoomSelectionMain';
+ canvas.addEventListener('contextmenu',e=>e.preventDefault());
+ canvas.addEventListener('pointerdown',e=>{
+  if(e.button===2){beginZoom(e,id,overlay);return}
+  if($('cursorEnabled').checked&&e.button===0){cursorDragging=true;canvas.setPointerCapture(e.pointerId);setCursorFromPointer(e,id)}
+ });
+ canvas.addEventListener('pointermove',e=>{if(dragZoom&&dragZoom.canvasId===id)moveZoom(e);else if(cursorDragging)setCursorFromPointer(e,id)});
+ canvas.addEventListener('pointerup',e=>{if(dragZoom&&dragZoom.canvasId===id)endZoom();cursorDragging=false});
+ canvas.addEventListener('pointercancel',()=>{if(dragZoom)endZoom();cursorDragging=false});
+});
+window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}if(e.key==='ArrowRight'){e.preventDefault();move(1)}});
+
+function attachGraphResize(gripId,containerId,minHeight,maxHeight){
+ const grip=$(gripId),container=$(containerId);let drag=null;
+ grip.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  drag={y:e.clientY,height:container.getBoundingClientRect().height};
+  grip.classList.add('dragging');grip.setPointerCapture(e.pointerId);e.preventDefault();
+ });
+ grip.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const h=Math.max(minHeight,Math.min(maxHeight,drag.height+(e.clientY-drag.y)));
+  container.style.height=h+'px';
+  if(weeks.length){drawChart(weeks[weekIndex]);drawSchedule(weeks[weekIndex]);updateCursorReadout(weeks[weekIndex])}
+ });
+ const finish=()=>{drag=null;grip.classList.remove('dragging')};
+ grip.addEventListener('pointerup',finish);grip.addEventListener('pointercancel',finish);
+ grip.addEventListener('keydown',e=>{
+  if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
+  e.preventDefault();const delta=e.key==='ArrowDown'?20:-20;
+  const h=Math.max(minHeight,Math.min(maxHeight,container.getBoundingClientRect().height+delta));
+  container.style.height=h+'px';
+  if(weeks.length){drawChart(weeks[weekIndex]);drawSchedule(weeks[weekIndex]);updateCursorReadout(weeks[weekIndex])}
+ });
+ grip.tabIndex=0;
+}
+attachGraphResize('mainResizeGrip','primaryGraphWindow',300,1000);
+attachGraphResize('secondaryResizeGrip','schedulePanel',300,1000);
+
+window.addEventListener('resize',()=>{if(weeks.length){drawChart(weeks[weekIndex]);drawSchedule(weeks[weekIndex]);updateCursorReadout(weeks[weekIndex])}});
+</script>
+</body>
+</html>
