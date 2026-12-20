@@ -8,11 +8,13 @@ After GitHub Pages is enabled for this repository, the app is served from `https
 
 ## Viewer features
 
-The hosted viewer is based on the proven V2.0.3 weekly viewer and is currently at **V2.2**. It retains weekly calendar navigation, synchronized cursor readouts, selectable channels, office-hour shading, right-click drag zoom, horizontal pan, and independently resizable graph panels. Data is fetched automatically from `data/manifest.json`; the browser does not need GitHub credentials or local CSV file selection.
+The hosted viewer is based on the proven V2.0.3 weekly viewer and is currently at **V2.3**. It retains weekly calendar navigation, synchronized cursor readouts, selectable channels, office-hour shading, right-click drag zoom, horizontal pan, and independently resizable graph panels. Data is fetched automatically from `data/manifest.json`; the browser does not need GitHub credentials or local CSV file selection.
 
 ## Optional office setpoint overlay
 
 The upper graph includes a user-selectable office-temperature target. It defaults to **68°F** and is initially hidden until **Show office setpoint** is checked. Enter a different target in the adjacent °F field. The graph draws a red horizontal reference line and neutral gray shading between the target and the measured office-temperature trace, above or below the target. The overlay affects only the visualization, not the source data. Each browser remembers its own target value and visibility preference locally.
+
+The office setpoint control is located at the top of the left sidebar, above the channel groups. It combines the enable checkbox and editable °F target in one compact control; the default target is 68°F. The setpoint reference line and data cursor use slim strokes to stay visually subordinate to the temperature traces.
 
 ## Data sources and handling
 
