@@ -1,0 +1,45 @@
+name: Incremental HRRR solar update
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      max_hours:
+        description: Maximum number of missing hours to retrieve
+        required: false
+        default: '4'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: solar-history-update
+  cancel-in-progress: false
+
+jobs:
+  update-solar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install HRRR processing dependencies
+        run: python -m pip install -r requirements-solar.txt
+      - name: Retrieve missing HRRR hours
+        run: python scripts/update_solar.py --max-hours "${{ github.event.inputs.max_hours || '4' }}"
+      - name: Publish updated solar history
+        run: |
+          if git diff --quiet -- data/solar/history.csv.gz data/manifest.json; then
+            echo "No new solar observations to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/solar/history.csv.gz data/manifest.json
+          git commit -m "Update incremental HRRR solar history"
+          git push
