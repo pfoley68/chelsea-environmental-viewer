@@ -7,26 +7,39 @@
     "longitude": -84.03558671500066,
     "timezone": "America/Detroit"
   },
-  "updated_at_utc": null,
+  "updated_at_utc": "2026-12-20T17:00:00Z",
   "datasets": {
     "office": {
-      "path": "data/office/history.csv",
+      "path": "data/office/history.csv.gz",
+      "format": "gzip-csv",
       "timestamp_column": "timestamp_utc",
-      "temperature_column": "office_temperature_F",
-      "temperature_unit": "degF"
+      "temperature_column": "logger_temperature_F",
+      "temperature_unit": "degF",
+      "record_count": 31108,
+      "coverage_start_utc": "2026-11-23T12:33:39Z",
+      "coverage_end_utc": "2026-12-18T19:52:17Z"
     },
     "cpg": {
-      "path": "data/cpg/history.csv",
+      "path": "data/cpg/history.csv.gz",
+      "format": "gzip-csv",
       "timestamp_column": "timestamp_utc",
-      "ambient_temperature_column": "ambient_temperature_F",
-      "temperature_unit": "degF"
+      "ambient_temperature_column": "Ambient Temperature",
+      "temperature_unit": "degF",
+      "record_count": 7995,
+      "coverage_start_utc": "2026-11-22T17:04:00Z",
+      "coverage_end_utc": "2026-12-20T12:29:00Z"
     },
     "solar": {
-      "path": "data/solar/history.csv",
+      "path": "data/solar/history.csv.gz",
+      "format": "gzip-csv",
       "timestamp_column": "timestamp_utc",
       "value_column": "solar_intensity_W_m2",
       "unit": "W/m2",
-      "source": "NOAA HRRR DSWRF"
+      "source_column": "solar_source",
+      "source": "NOAA HRRR DSWRF",
+      "record_count": 609,
+      "coverage_start_utc": "2026-11-23T12:33:39Z",
+      "coverage_end_utc": "2026-12-18T19:52:17Z"
     }
   }
 }
