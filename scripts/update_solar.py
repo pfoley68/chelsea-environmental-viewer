@@ -1,122 +1,117 @@
 #!/usr/bin/env python3
-"""Append missing hourly HRRR DSWRF solar values at the Chelsea location.
+"""Fetch missing hourly NOAA HRRR DSWRF values for the Chelsea location.
 
-Only requests hours later than the latest record; historical backfill is never repeated.
-The source variable's units are validated before conversion.
+The historical solar series is seeded from the existing processed data. This job only
+requests missing hours, so it never re-downloads/reprocesses the full historical span.
 """
 from __future__ import annotations
-import argparse
-import json
-from datetime import datetime, timezone
+import argparse, json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import numpy as np
 import pandas as pd
+from ingest_data import rebuild_office_view, update_manifest
 
 LAT, LON = 42.2679590328983, -84.03558671500066
-DEFAULT_PATH = Path("data/solar/history.csv.gz")
+SOLAR_PATH = Path("data/solar/history.csv.gz")
 
-def datasets_from_herbie(client, pattern):
-    obj = client.xarray(search=pattern)
-    return [x for x in obj if x is not None] if isinstance(obj, (list, tuple)) else [obj]
+def datasets_from_herbie(h, search):
+    obj = h.xarray(search=search)
+    if isinstance(obj, (list, tuple)): return [x for x in obj if x is not None]
+    return [obj]
 
 def find_dswrf(datasets):
     for ds in datasets:
         for name in ds.data_vars:
-            if name.lower() in {"sdswrf", "dswrf", "ssrd"}:
+            var = ds[name]
+            meta = " ".join(str(var.attrs.get(k, "")) for k in ("long_name", "GRIB_name", "standard_name")).lower()
+            if name.lower() in {"sdswrf", "dswrf", "ssrd"} or "downward short-wave" in meta or "downward shortwave" in meta:
                 return ds, name
-            meta = " ".join(str(ds[name].attrs.get(k, "")) for k in ("long_name", "GRIB_name", "standard_name")).lower()
-            if "downward short-wave" in meta or "downward shortwave" in meta:
-                return ds, name
-    raise RuntimeError("HRRR results did not contain DSWRF")
+    raise RuntimeError("HRRR response did not contain a recognized DSWRF variable")
 
-def nearest_grid_value(ds, name):
-    lat_name = next((k for k in ds.coords if k.lower() in ("latitude", "lat")), None)
-    lon_name = next((k for k in ds.coords if k.lower() in ("longitude", "lon")), None)
-    if not lat_name or not lon_name:
-        raise RuntimeError(f"HRRR coordinates missing: {list(ds.coords)}")
+def sample_nearest(ds, name):
+    lat_name = next((n for n in ds.coords if n.lower() in ("latitude", "lat")), None)
+    lon_name = next((n for n in ds.coords if n.lower() in ("longitude", "lon")), None)
+    if not lat_name or not lon_name: raise RuntimeError("HRRR latitude/longitude coordinates not found")
     lat2d, lon2d = ds[lat_name].values, ds[lon_name].values
     target_lon = LON + 360 if np.nanmax(lon2d) > 180 else LON
-    dist = (lat2d - LAT)**2 + (np.cos(np.deg2rad(LAT)) * (lon2d - target_lon))**2
-    iy, ix = np.unravel_index(np.nanargmin(dist), dist.shape)
+    dist2 = (lat2d-LAT)**2 + (np.cos(np.deg2rad(LAT))*(lon2d-target_lon))**2
+    iy, ix = np.unravel_index(np.nanargmin(dist2), dist2.shape)
     da = ds[name].squeeze()
-    if "y" in da.dims and "x" in da.dims:
-        value = float(da.isel(y=iy, x=ix).values)
-    elif da.ndim >= 2:
-        value = float(da.values[iy, ix])
-    else:
-        raise RuntimeError(f"{name} is not a gridded field: dims={da.dims}")
-    return value, dict(da.attrs)
+    value = float(da.isel(y=iy, x=ix).values) if "y" in da.dims and "x" in da.dims else float(da.values[iy,ix])
+    return value, da.attrs
 
 def fetch_hour(valid_time: pd.Timestamp) -> float:
     from herbie import Herbie
-    init_utc = (valid_time - pd.Timedelta(hours=1)).to_pydatetime().replace(tzinfo=None)
-    client = Herbie(init_utc, model="hrrr", product="sfc", fxx=1, priority=["aws"])
-    errors, datasets = [], []
+    # f01 from the preceding HRRR initialization is valid at valid_time.
+    init_time = (valid_time - pd.Timedelta(hours=1)).to_pydatetime().replace(tzinfo=None)
+    h = Herbie(init_time, model="hrrr", product="sfc", fxx=1, priority=["aws"])
+    errors=[]
+    data=[]
     for pattern in (r":DSWRF:surface.*ave fcst", r":DSWRF:surface"):
         try:
-            datasets = datasets_from_herbie(client, pattern)
-            if datasets:
-                break
-        except Exception as exc:
-            errors.append(f"{pattern}: {exc}")
-    if not datasets:
-        raise RuntimeError("Could not retrieve HRRR DSWRF: " + " | ".join(errors))
-    ds, name = find_dswrf(datasets)
-    raw, attrs = nearest_grid_value(ds, name)
-    units = str(attrs.get("units", "")).strip().lower().replace(" ", "")
+            data = datasets_from_herbie(h, pattern)
+            if data: break
+        except Exception as exc: errors.append(f"{pattern}: {exc}")
+    if not data: raise RuntimeError("No HRRR DSWRF field found. " + " | ".join(errors))
+    ds, name = find_dswrf(data)
+    raw, attrs = sample_nearest(ds, name)
+    units = str(attrs.get("units", "")).lower().replace(" ", "")
     long_name = str(attrs.get("long_name", "")).lower()
-    if units in {"w/m^2", "wm**-2", "w m-2", "w/m2"}:
+    if units in {"w/m^2", "wm**-2", "wm-2", "w/m2"} or ("watt" in long_name and ("flux" in long_name or "radiation" in long_name)):
         value = raw
-    elif units in {"j/m^2", "jm**-2", "j m-2", "j/m2"}:
+    elif units in {"j/m^2", "jm**-2", "jm-2", "j/m2"}:
         value = raw / 3600.0
-    elif "watt" in long_name and ("flux" in long_name or "radiation" in long_name):
-        value = raw
     else:
-        raise RuntimeError(f"Unrecognized DSWRF units {units!r}; not converting an unknown quantity")
+        raise RuntimeError(f"Unrecognized HRRR DSWRF units {units!r}; refusing to guess")
     return max(0.0, value)
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--path", type=Path, default=DEFAULT_PATH)
-    parser.add_argument("--max-hours", type=int, default=4)
-    parser.add_argument("--end-delay-hours", type=int, default=2)
-    args = parser.parse_args()
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--path",type=Path,default=SOLAR_PATH)
+    ap.add_argument("--max-hours",type=int,default=4,help="Maximum missing hours to retrieve on this run")
+    ap.add_argument("--end-delay-hours",type=int,default=2,help="Wait this many hours for HRRR archive availability")
+    args=ap.parse_args()
     if args.path.exists():
-        current = pd.read_csv(args.path, compression="gzip")
-        current["timestamp_utc"] = pd.to_datetime(current["timestamp_utc"], utc=True)
+        existing=pd.read_csv(args.path,compression="gzip")
+        existing["timestamp_utc"]=pd.to_datetime(existing["timestamp_utc"],utc=True)
     else:
-        current = pd.DataFrame(columns=["timestamp_utc", "solar_intensity_W_m2", "solar_source"])
-    end = pd.Timestamp(datetime.now(timezone.utc)).floor("h") - pd.Timedelta(hours=args.end_delay_hours)
-    if current.empty:
-        start = end - pd.Timedelta(hours=max(0, args.max_hours - 1))
+        existing=pd.DataFrame(columns=["timestamp_utc","solar_intensity_W_m2","solar_source"])
+    now=pd.Timestamp(datetime.now(timezone.utc))
+    end=(now.floor("h")-pd.Timedelta(hours=args.end_delay_hours))
+    if existing.empty:
+        start=end-pd.Timedelta(hours=args.max_hours-1)
     else:
-        start = pd.to_datetime(current["timestamp_utc"], utc=True).max().floor("h") + pd.Timedelta(hours=1)
-    hours = list(pd.date_range(start, end, freq="h"))[:max(0, args.max_hours)] if start <= end else []
+        latest=pd.to_datetime(existing["timestamp_utc"],utc=True).max()
+        start=latest.floor("h") + pd.Timedelta(hours=1)
+    hours=list(pd.date_range(start=start,end=end,freq="h")) if start<=end else []
+    if args.max_hours>0: hours=hours[:args.max_hours]
     if not hours:
-        print("No missing HRRR hours eligible for retrieval.")
-        return
-    print(f"Requesting {len(hours)} missing hours: {hours[0]} to {hours[-1]}")
-    rows = []
+        print("No missing HRRR hours are currently eligible."); return
+    print(f"Fetching {len(hours)} missing HRRR solar hour(s): {hours[0]} through {hours[-1]}")
+    added=[]
     for ts in hours:
-        val = fetch_hour(ts)
-        rows.append({"timestamp_utc": ts, "solar_intensity_W_m2": val,
-                     "solar_source": "NOAA HRRR DSWRF hourly; nearest Chelsea grid cell"})
-        print(f"{ts.isoformat()} {val:.1f} W/m2")
-    updated = pd.concat([current, pd.DataFrame(rows)], ignore_index=True).sort_values("timestamp_utc").drop_duplicates("timestamp_utc", keep="last")
-    updated["timestamp_utc"] = pd.to_datetime(updated["timestamp_utc"], utc=True).dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-    args.path.parent.mkdir(parents=True, exist_ok=True)
-    updated.to_csv(args.path, index=False, compression={"method": "gzip", "mtime": 0}, float_format="%.4f")
-    manifest_path = args.path.parent.parent / "manifest.json"
+        value=fetch_hour(ts)
+        added.append({"timestamp_utc":ts,"solar_intensity_W_m2":value,"solar_source":"NOAA HRRR DSWRF hourly; nearest Chelsea grid cell"})
+        print(f"{ts.isoformat()} {value:.2f} W/m2")
+    combined=pd.concat([existing,pd.DataFrame(added)],ignore_index=True)
+    combined=combined.sort_values("timestamp_utc").drop_duplicates("timestamp_utc",keep="last")
+    combined["timestamp_utc"]=pd.to_datetime(combined["timestamp_utc"],utc=True).dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    args.path.parent.mkdir(parents=True,exist_ok=True)
+    combined.to_csv(args.path,index=False,compression={"method":"gzip","mtime":0},float_format="%.4f")
+    manifest_path=args.path.parent.parent/"manifest.json"
     if manifest_path.exists():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        entry = manifest.get("datasets", {}).get("solar", {})
-        entry["record_count"] = int(len(updated))
-        stamp = pd.to_datetime(updated["timestamp_utc"], utc=True)
-        entry["coverage_start_utc"] = stamp.min().strftime("%Y-%m-%dT%H:%M:%SZ")
-        entry["coverage_end_utc"] = stamp.max().strftime("%Y-%m-%dT%H:%M:%SZ")
-        manifest["updated_at_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"Solar history now has {len(updated):,} hourly/end-point records")
+        manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
+        ds=manifest.get("datasets",{}).get("solar",{})
+        ds["record_count"]=int(len(combined))
+        stamps=pd.to_datetime(combined["timestamp_utc"],utc=True)
+        ds["coverage_start_utc"]=stamps.min().strftime("%Y-%m-%dT%H:%M:%SZ")
+        ds["coverage_end_utc"]=stamps.max().strftime("%Y-%m-%dT%H:%M:%SZ")
+        manifest["updated_at_utc"]=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        manifest_path.write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
+    repo_root = args.path.resolve().parent.parent.parent
+    rebuild_office_view(repo_root)
+    update_manifest(repo_root)
+    print(f"Solar history now contains {len(combined):,} records; rebuilt the office viewer timeline")
 
-if __name__ == "__main__":
-    main()
+if __name__=="__main__": main()
