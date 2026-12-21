@@ -1,6 +1,8 @@
 name: Incremental HRRR solar update
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -32,16 +34,18 @@ jobs:
           python-version: '3.12'
       - name: Install HRRR processing dependencies
         run: python -m pip install -r requirements-solar.txt
+      - name: Apply viewer graph refinements
+        run: python scripts/enhance_graphs.py
       - name: Retrieve missing HRRR hours
         run: python scripts/update_solar.py --max-hours "${{ github.event.inputs.max_hours || '4' }}"
       - name: Publish updated solar history
         run: |
-          if git diff --quiet -- data/solar/history.csv.gz data/office/history.csv.gz data/manifest.json; then
+          if git diff --quiet -- app/viewer.html.gz data/solar/history.csv.gz data/office/history.csv.gz data/manifest.json; then
             echo "No new solar observations to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/solar/history.csv.gz data/office/history.csv.gz data/manifest.json
+          git add app/viewer.html.gz data/solar/history.csv.gz data/office/history.csv.gz data/manifest.json
           git commit -m "Update incremental HRRR solar history"
           git push
