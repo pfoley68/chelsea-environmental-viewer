@@ -7,7 +7,7 @@
     "longitude": -84.03558671500066,
     "timezone": "America/Detroit"
   },
-  "updated_at_utc": "2026-12-26T09:51:41Z",
+  "updated_at_utc": "2026-12-26T10:48:21Z",
   "datasets": {
     "office": {
       "path": "data/office/history.csv.gz",
@@ -43,9 +43,9 @@
       "unit": "W/m2",
       "source_column": "solar_source",
       "source": "NOAA HRRR DSWRF",
-      "record_count": 31288,
+      "record_count": 31289,
       "coverage_start_utc": "2026-11-23T12:33:39Z",
-      "coverage_end_utc": "2026-12-26T07:00:00Z"
+      "coverage_end_utc": "2026-12-26T08:00:00Z"
     }
   }
 }
