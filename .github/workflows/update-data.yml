@@ -1,0 +1,62 @@
+name: Update environmental data
+
+# One workflow does both jobs so that they can never collide. Every run imports the
+# whole inbox, so a queued run that GitHub replaces with a newer one loses nothing.
+on:
+  push:
+    branches: [main]
+    paths: ['inbox/**']
+  schedule:
+    - cron: '17 10 * * *'
+  workflow_dispatch:
+    inputs:
+      max_hours:
+        description: Maximum number of missing solar hours to retrieve
+        required: false
+        default: '48'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: environmental-data-update
+  cancel-in-progress: false
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Prepare
+        run: |
+          python -m pip install -r requirements-ingest.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Import files from the inbox
+        run: python scripts/ingest_data.py --inbox inbox --push
+      # Solar still runs if an inbox file was rejected; the run is then marked failed.
+      - name: Retrieve missing solar hours
+        if: ${{ !cancelled() }}
+        env:
+          MAX_HOURS: ${{ github.event.inputs.max_hours || '48' }}
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          git clean -fd data
+          python -m pip install -r requirements-solar.txt
+          python scripts/update_solar.py --max-hours "$MAX_HOURS"
+          git add data
+          if git diff --cached --quiet; then
+            echo "No new solar observations to commit."
+            exit 0
+          fi
+          git commit -m "Update HRRR solar history"
+          git push origin main
