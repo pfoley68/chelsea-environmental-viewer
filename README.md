@@ -8,7 +8,7 @@ After GitHub Pages is enabled for this repository, the app is served from `https
 
 ## Viewer features
 
-The hosted viewer is based on the proven V2.0.3 weekly viewer and is currently at **V2.3**. It retains weekly calendar navigation, synchronized cursor readouts, selectable channels, office-hour shading, right-click drag zoom, horizontal pan, and independently resizable graph panels. Data is fetched automatically from `data/manifest.json`; the browser does not need GitHub credentials or local CSV file selection.
+The hosted viewer is based on the proven V2.0.3 weekly viewer and is currently at **V2.4**. It retains weekly calendar navigation, synchronized cursor readouts, selectable channels, office-hour shading, right-click drag zoom, horizontal pan, and independently resizable graph panels. Data is fetched automatically from `data/manifest.json`; the browser does not need GitHub credentials or local CSV file selection.
 
 ## Optional office setpoint overlay
 
@@ -20,8 +20,8 @@ The office setpoint control is located at the top of the left sidebar, above the
 
 - **Office temperature:** Elitech RC-5+ exports. Multiple export files are combined, sorted, and deduplicated by timestamp.
 - **Ambient temperature:** the CPG WeatherExport field `Ambient Temperature` is the station ambient source. It is aligned to office logger timestamps by interpolation between adjacent CPG observations. The legacy NOAA airport-temperature lookup is not used.
-- **Solar intensity:** NOAA HRRR DSWRF downward shortwave radiation. The currently seeded history retains the values from the existing processed HRRR dataset. The scheduled updater requests only missing recent hours; it does not rerun the full historical backfill.
-- **Timestamps:** canonical data is stored in UTC. Source wall-clock timestamps are interpreted in `America/Detroit`. The viewer displays time in the browser's local timezone; for the intended Chelsea setup this should be `America/Detroit`.
+- **Solar intensity:** NOAA HRRR DSWRF downward shortwave radiation. The currently seeded history retains the values from the existing processed HRRR dataset. The daily updater requests only missing recent hours; it does not rerun the full historical backfill.
+- **Timestamps:** canonical data is stored in UTC. Elitech files state their own UTC offset (`Time Base`), which is used as written. CPG times are interpreted as `America/Detroit` wall-clock time, including daylight saving. The viewer displays time in the browser's local timezone; for the intended Chelsea setup this should be `America/Detroit`.
 - **Retention:** all history is retained. New data is appended and duplicate timestamps are reconciled; no rolling deletion is configured.
 
 The public repository makes the viewer and all published environmental datasets publicly downloadable. Do not add personal, security-sensitive, or otherwise private data.
@@ -29,20 +29,24 @@ The public repository makes the viewer and all published environmental datasets 
 ## Repository layout
 
 ```text
-index.html
- data/
-   manifest.json
-   office/history.csv.gz
-   cpg/history.csv.gz
-   solar/history.csv.gz
-   raw/                      # immutable source export snapshots added by ingestion
- scripts/
-   ingest_data.py            # local Windows ingestion utility
-   update_solar.py           # incremental HRRR solar updater
- requirements-ingest.txt
- requirements-solar.txt
- .github/workflows/update-solar.yml
+index.html                  # loads app/viewer.html
+app/viewer.html             # the viewer; edit this directly
+inbox/                      # upload new exports here
+data/
+  manifest.json
+  office/history.csv.gz
+  cpg/history.csv.gz
+  solar/history.csv.gz
+  raw/                      # source export snapshots added by ingestion
+scripts/
+  ingest_data.py            # merges exports into the history
+  update_solar.py           # incremental HRRR solar updater
+requirements-ingest.txt
+requirements-solar.txt
+.github/workflows/update-data.yml
 ```
+
+Missing data is left blank: the viewer breaks its lines wherever samples are missing, and ambient or solar values are not interpolated across long breaks in their source.
 
 The `.csv.gz` files are gzip-compressed CSVs. The browser decompresses them using the standard `DecompressionStream` API.
 
@@ -54,35 +58,25 @@ The initial public datasets contain 31,108 Elitech office records (November 23�
 
 In the repository, open **Settings → Pages**. Choose **Deploy from a branch**, select `main` and `/ (root)`, then save. The app will be available at the Live site URL above once GitHub finishes publishing.
 
-## Local CSV ingestion (Windows)
+## Updating the data
 
-1. Clone this repository and install Python 3.11 or newer.
-2. Install the local ingestion dependencies:
+1. Export the Elitech CSV, then restart the logger straight away. Export the CPG WeatherExport CSV.
+2. On GitHub, open the `inbox` folder, choose **Add file → Upload files**, and commit to `main`.
 
-   ```powershell
-   py -m pip install -r requirements-ingest.txt
-   ```
+The **Update environmental data** workflow then merges the files, archives the originals under `data/raw/`, empties the inbox and publishes. A file it cannot import stays in the inbox and the run is marked failed, with the reason in the run's log; other files are still imported. At a 1-minute interval the logger's memory lasts about 22 days, so every two weeks is a good rhythm.
 
-3. Export your Elitech CSV files and the CPG WeatherExport CSV.
-4. Run the utility from the cloned repository folder:
+The same workflow runs daily to fetch missing HRRR solar hours. An hour that is unavailable is skipped and retried for 14 days. It needs no secret credentials and can be started manually from the Actions tab.
 
-   ```powershell
-   py scripts/ingest_data.py --elitech-dir "C:\\path\\to\\ElitechExports" --cpg-file "C:\\path\\to\\WeatherExport.csv" --push
-   ```
+### Running locally instead (optional)
 
-   `--push` commits and pushes validated data to `main` using your local Git authentication. Omit it to validate and stage the updated local data without publishing.
-
-The utility preserves immutable compressed copies of each input export under `data/raw/`, appends records to the canonical office and CPG histories, deduplicates by UTC timestamp, and never modifies the solar history.
-
-## Solar update
-
-The GitHub Actions workflow runs hourly and retrieves only eligible missing HRRR hours. If several hours were missed, it catches up a limited number per run. It requires no secret credentials; source availability can still delay or prevent a run. The workflow can also be started manually from the Actions tab.
-
-For local/manual execution, install `requirements-solar.txt` and run:
+From a clone of this repository, with Python 3.11 or newer:
 
 ```powershell
-py scripts/update_solar.py --max-hours 4
+py -m pip install -r requirements-ingest.txt
+py scripts/ingest_data.py --elitech-dir "C:\path\to\ElitechExports" --cpg-file "C:\path\to\WeatherExport.csv" --push
 ```
+
+`--push` gets the latest data from GitHub, merges, commits and pushes. Omit it to update only the local files. For solar, install `requirements-solar.txt` and run `py scripts/update_solar.py`.
 
 ## Provenance notes
 
